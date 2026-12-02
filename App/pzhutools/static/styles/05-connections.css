@@ -1,0 +1,66 @@
+/* 连接状态、来源徽标与按钮 */
+.connection-list { display: grid; gap: 2px; }
+.connection-row { display: grid; grid-template-columns: 31px minmax(0,1fr) auto; align-items: center; gap: 9px; min-height: 49px; padding: 5px 0; border-bottom: 1px solid rgba(64,121,116,.1); }
+.connection-row:last-child { border-bottom: 0; }
+.source-badge { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 7px; font-size: 12px; font-weight: 750; }
+.source-chaoxing { color: var(--mint-deep); background-color: var(--mint); }
+.source-schedule { color: #3c6ea5; background-color: #e3eefb; }
+.source-news { color: #9a6b20; background-color: #faf0d7; }
+.source-jwci { color: #7c5c93; background-color: #f0e9f6; }
+.source-zx { color: #b05f43; background-color: #fbeae2; }
+.connection-copy { min-width: 0; }
+.connection-copy strong, .connection-copy span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connection-copy strong { color: var(--ink); font-size: 11px; }
+.connection-detail { margin-top: 1px; color: var(--soft); font-size: 9px; }
+.connection-status { display: inline-flex; align-items: center; min-height: 21px; padding: 0 7px; border-radius: 5px; font-size: 9px; white-space: nowrap; }
+.connection-status::before { width: 5px; height: 5px; margin-right: 5px; content: ""; background: currentColor; border-radius: 50%; }
+.connection-status.connected { color: #2d826a; background: rgba(223,244,236,.95); }
+.connection-status.connected::before { box-shadow: 0 0 0 0 rgba(45,130,106,.45); animation: status-pulse 2s ease-out infinite; }
+.connection-status.pending { color: #9a6b20; background: rgba(250,239,211,.86); }
+.connection-status.waiting { color: var(--soft); background: rgba(100,125,131,.08); }
+.connection-status.error { color: var(--danger); background: rgba(253,233,228,.9); }
+@keyframes status-pulse { to { box-shadow: 0 0 0 5px rgba(45,130,106,0); } }
+.outline-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 6px; font-size: 11px; font-weight: 650; text-decoration: none; transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease; }
+.outline-button svg, .primary-button svg { width: 14px; height: 14px; }
+.outline-button { color: var(--muted); background: rgba(255,255,255,.7); border: 1px solid var(--line-strong); }
+.outline-button:hover { color: var(--ink); background: #fff; border-color: rgba(78,169,145,.3); transform: translateY(-1px); }
+.primary-button { color: #fff; background: var(--mint-deep); border: 1px solid var(--mint-deep); }
+.primary-button:hover { background: #267563; border-color: #267563; transform: translateY(-1px); }
+.outline-button:active, .primary-button:active { transform: none; }
+.outline-button:disabled, .primary-button:disabled { cursor: not-allowed; opacity: .48; transform: none; }
+.primary-button:disabled:hover { background: var(--mint-deep); }
+.outline-button:disabled:hover { color: var(--muted); background: rgba(255,255,255,.7); }
+.text-button:disabled { cursor: not-allowed; opacity: .5; }
+
+/* 数据源面板（统一数据层） */
+.feed-sources-panel {
+  margin-top: 18px;
+}
+.feed-hint { margin: 0 0 3px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.feed-empty { margin: 0; padding: 13px; color: var(--soft); font-size: 11px; text-align: center; }
+.feed-error { color: var(--danger); }
+.feed-source-row {
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.feed-source-row:last-child {
+  border-bottom: none;
+}
+.feed-source-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.feed-source-head strong {
+  font-size: 15px;
+}
+.feed-source-key {
+  color: var(--soft);
+  font-size: 12px;
+}
+.feed-source-meta {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}

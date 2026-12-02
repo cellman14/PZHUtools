@@ -1,0 +1,13 @@
+/* 连接管理卡 */
+.full-panel { min-height: 300px; }
+.connection-manager-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(300px,420px)); gap: 14px; }
+.manager-card { min-height: 180px; background: rgba(253,255,254,.92); }
+.manager-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
+.manager-card h2 { margin-bottom: 5px; }
+.manager-card p { min-height: 34px; margin-bottom: 14px; color: var(--muted); font-size: 11px; }
+.manager-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.manager-status { min-height: 16px !important; margin: 9px 0 0 !important; color: var(--coral-strong) !important; font-size: 10px !important; }
+.manager-form { display: grid; grid-template-columns: minmax(120px,1fr) minmax(130px,1fr) auto; gap: 7px; align-items: end; margin-top: 10px; }
+.manager-form .primary-button { min-height: var(--control-height); }
+.manager-cache { min-height: 0 !important; margin: 9px 0 0 !important; color: var(--soft) !important; font-size: 10px !important; }
+.manager-command { display: inline-flex; align-items: center; min-height: 34px; padding: 0 11px; color: var(--ink); background: rgba(242,250,247,.9); border: 1px dashed var(--line-strong); border-radius: 6px; font-family: Consolas, "Courier New", monospace; font-size: 11px; user-select: all; }

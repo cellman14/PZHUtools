@@ -1,0 +1,27 @@
+<section class="screen" data-screen-view="messages" aria-labelledby="messages-title" hidden>
+  <div class="screen-heading">
+    <p class="eyebrow">MESSAGE HUB</p>
+    <h1 id="messages-title">消息</h1>
+    <p>学习通收件箱以只读方式同步，打开消息后在原站查看完整内容。</p>
+  </div>
+  <section class="panel message-panel full-panel">
+    <div class="panel-header">
+      <div>
+        <p class="eyebrow">CHAOXING</p>
+        <h2>消息</h2>
+      </div>
+      <div class="message-toolbar">
+        <span class="message-count" id="message-count">等待同步</span>
+        <button class="outline-button" type="button" id="refresh-messages">刷新 <span aria-hidden="true">↻</span>
+        </button>
+      </div>
+    </div>
+    <div class="message-list" id="message-list" aria-live="polite">
+      <div class="loading-state">
+        <span class="spinner" aria-hidden="true">
+        </span>
+        <span>正在读取消息</span>
+      </div>
+    </div>
+  </section>
+</section>

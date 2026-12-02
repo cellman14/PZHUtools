@@ -1,0 +1,61 @@
+/* 课表工具、周课表、日期日程与今日课程 */
+.schedule-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.schedule-status { min-height: 20px; margin: 0; color: var(--coral-strong); font-size: 11px; }
+.schedule-status[hidden], .schedule-cache-note[hidden] { display: none; }
+.schedule-cache-note { margin: 8px 2px 0; color: var(--soft); font-size: 10px; }
+.schedule-results { display: grid; gap: 14px; }
+.schedule-empty { min-height: 290px; }
+.schedule-section { overflow: hidden; }
+.weekly-section { overflow: visible; }
+.week-nav { display: flex; align-items: center; gap: 4px; }
+.week-nav-btn { display: grid; width: 29px; height: 29px; place-items: center; padding: 0; color: var(--muted); background: rgba(255,255,255,.75); border: 1px solid var(--line); border-radius: 6px; font-size: 17px; }
+.week-nav-btn:hover:not(:disabled) { color: var(--mint-deep); background: #fff; }
+.week-nav-btn:disabled { opacity: .35; cursor: default; }
+.week-nav-label { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 86px; }
+.week-nav-label strong { color: var(--ink); font-size: 12px; white-space: nowrap; }
+.week-nav-label em { padding: 1px 6px; color: #fff; background: var(--mint-strong); border-radius: 4px; font-size: 8px; font-style: normal; font-weight: 700; }
+.week-nav-today { margin-left: 4px; padding: 4px 8px; color: var(--mint-deep); background: transparent; border: 1px solid rgba(78,169,145,.38); border-radius: 5px; font-size: 10px; white-space: nowrap; }
+.week-nav-today:hover { color: #fff; background: var(--mint-strong); }
+.weekly-grid { display: grid; grid-template-columns: 54px repeat(var(--weekly-columns,7),minmax(0,1fr)); gap: 5px; }
+.weekly-grid > * { min-width: 0; }
+.weekly-corner, .weekly-header { display: flex; align-items: center; justify-content: center; min-height: 31px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.weekly-header.is-today { position: relative; color: var(--mint-deep); }
+.weekly-header.is-today::after { position: absolute; right: 8px; bottom: 1px; left: 8px; height: 2px; content: ""; background: var(--mint-strong); border-radius: 2px; }
+.weekly-period { display: grid; align-content: center; justify-items: center; gap: 3px; min-height: 78px; color: var(--muted); text-align: center; }
+.weekly-period strong { color: var(--ink); font-size: 14px; line-height: 1; }
+.weekly-period em { color: var(--mint-deep); font-size: 9px; font-style: normal; font-weight: 650; }
+.weekly-period small { color: var(--soft); font-size: 9px; line-height: 1.3; }
+.weekly-cell { display: grid; align-content: stretch; gap: 4px; min-height: 78px; background: rgba(83,130,124,.04); border: 1px solid transparent; border-radius: 6px; }
+.weekly-cell.is-today { background: rgba(78,169,145,.08); border-color: rgba(78,169,145,.1); }
+.week-course { display: grid; align-content: space-between; gap: 5px; margin: 0; padding: 8px 9px; color: var(--ink); border-radius: 6px; }
+.week-course-theory { background: #e7f1f4; }
+.week-course-lab { background: #fcedea; }
+.week-course strong { display: -webkit-box; overflow: hidden; font-size: 11px; font-weight: 650; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.week-course span { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.week-course em { flex: 0 0 auto; padding: 1px 4px; color: #9f574c; background: rgba(255,255,255,.7); border-radius: 3px; font-size: 8px; font-style: normal; }
+.schedule-tools { margin-top: 14px; padding: 14px 18px; }
+.schedule-tools > summary { padding: 2px 0; color: var(--mint-deep); cursor: pointer; font-size: 11px; font-weight: 700; }
+.schedule-tools[open] > summary { margin-bottom: 8px; }
+.schedule-list { display: grid; }
+.daily-schedule-note { margin: 0 0 6px; color: var(--soft); font-size: 10px; }
+.schedule-row { display: grid; grid-template-columns: 100px minmax(0,1fr) minmax(115px,auto); gap: 13px; align-items: center; min-height: 63px; padding: 10px 0; border-top: 1px solid var(--line); }
+.schedule-day { color: var(--mint-deep); font-size: 11px; font-weight: 700; }
+.schedule-day small, .schedule-main span { display: block; color: var(--soft); font-size: 10px; font-weight: 400; }
+.schedule-day small { margin-top: 3px; }
+.schedule-main { min-width: 0; }
+.schedule-main strong { display: block; overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-main span { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-weeks { color: var(--muted); font-size: 10px; text-align: right; }
+.schedule-weeks small { display: block; margin-top: 2px; color: var(--soft); font-size: 9px; }
+.today-schedule-summary { display: grid; gap: 4px; min-height: 58px; align-content: center; color: var(--muted); font-size: 10px; }
+.today-schedule-summary strong { color: var(--ink); font-size: 12px; }
+.today-course-list { display: grid; margin-top: 2px; }
+.today-course-row { display: grid; grid-template-columns: 105px minmax(0,1fr) minmax(96px,auto); gap: 11px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.today-course-time, .today-course-main, .today-course-room { min-width: 0; }
+.today-course-time strong, .today-course-main strong, .today-course-room span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-course-time strong { color: var(--mint-deep); font-size: 11px; }
+.today-course-time small, .today-course-main span, .today-course-room small { display: block; margin-top: 2px; color: var(--soft); font-size: 9px; }
+.today-course-main strong { color: var(--ink); font-size: 11px; }
+.today-course-room { text-align: right; }
+.today-course-room span { color: var(--muted); font-size: 10px; }
+.today-course-row.is-ongoing { margin: 2px 0; padding: 9px 8px; background: rgba(223,244,236,.65); border-top-color: transparent; border-left: 3px solid var(--mint-strong); border-radius: 5px; }
