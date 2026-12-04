@@ -6,6 +6,7 @@ $("refresh-all").addEventListener("click", function () { loadPending(true); load
 $("refresh-tasks").addEventListener("click", function () { loadPending(true); });
 $("refresh-messages").addEventListener("click", function () { loadMessages(true); });
 if (mobileMenu) mobileMenu.addEventListener("click", function () { setSidebar(!sidebar.classList.contains("open")); });
+if (sidebarToggle) sidebarToggle.addEventListener("click", function () { setSidebarCollapsed(!sidebarCollapsed()); });
 if ($("sidebar-backdrop")) $("sidebar-backdrop").addEventListener("click", function () { setSidebar(false); });
 document.addEventListener("keydown", function (event) {
   if (event.key !== "Escape") return;

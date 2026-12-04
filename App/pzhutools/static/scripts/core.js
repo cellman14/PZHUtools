@@ -30,6 +30,7 @@ var pwdStatus = $("pwd-status");
 var pwdSubmit = $("pwd-submit");
 var toastEl = $("toast");
 var sidebar = $("sidebar");
+var sidebarToggle = $("sidebar-toggle");
 var mobileMenu = $("mobile-menu");
 var focusLayer = { element: null, restore: null, keydown: null };
 function focusableElements(root) {
@@ -69,6 +70,23 @@ function setSidebar(open) {
     openFocusLayer(sidebar, first);
   } else if (focusLayer.element === sidebar) closeFocusLayer(true);
 }
+var SIDEBAR_STATE_KEY = "pzhutools.sidebarCollapsed";
+function sidebarCollapsed() {
+  return document.documentElement.classList.contains("sidebar-collapsed");
+}
+function setSidebarCollapsed(collapsed) {
+  document.documentElement.classList.toggle("sidebar-collapsed", collapsed);
+  if (sidebarToggle) {
+    var label = collapsed ? "展开侧边栏" : "收起侧边栏";
+    sidebarToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.setAttribute("title", label);
+    var labelEl = sidebarToggle.querySelector(".nav-toggle-label");
+    if (labelEl) labelEl.textContent = label;
+  }
+  try { window.localStorage.setItem(SIDEBAR_STATE_KEY, collapsed ? "1" : "0"); } catch (error) {}
+}
+setSidebarCollapsed(sidebarCollapsed());
 if (window.matchMedia) {
   var wideQuery = window.matchMedia("(min-width: 761px)");
   var onWide = function (e) { if (e.matches && sidebar.classList.contains("open")) setSidebar(false); };
