@@ -17,7 +17,8 @@
 独立目录，应用启动时自动发现；单个插件出错不会拖垮应用。
 
 > [!CAUTION]
-> PZHUtools（攀大工具箱）是面向攀枝花学院的一个开源工具箱。开源代码本源为让源代码对所有人开发，保持代码的开放性并欢迎任何人参与到项目的开发中来，
+> PZHUtools（攀大工具箱）是面向攀枝花学院的一个开源工具箱。开源代码本源为让源代码对所有人开发，保持代码的开放性并欢迎任何人参与到项目的开发中来
+
 > [!IMPORTANT]
 > PZHUtools（攀大工具箱）仅作为交流学习使用，通过本项目加深前端设计、接口调用、数据库使用、网络通信安全等方面知识的理解。请勿将此项目用作商业用途。任何人或组织使用项目或项目中的代码进行的任何不正当违规和违法行为与作者无关，作者不承担任何因使用本应用而导致的法律或其他任何责任。
 
@@ -58,13 +59,12 @@ Docs/                api（外源接口逆向文档）、HowTo、Reference、Exp
 - [`Docs/HowTo/运行与登录.md`](Docs/HowTo/运行与登录.md)：运行、登录与排障。
 - [`Docs/Reference/CurrentStatus.md`](Docs/Reference/CurrentStatus.md)：架构、接口与测试现状。
 
-## 安全边界
+<a href="https://www.star-history.com/?repos=cellman14%2FPZHUtools&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
+ </picture>
+</a>
 
-- 服务只监听 `127.0.0.1`，V1 不含账号体系；部署到公网前必须补充认证与访问控制。
-- 登录态与凭据只保存在本机 vault（`App/Accounts/storage/vault/`，可用
-  `PZHUTOOLS_DATA_DIR` 重定向），已由 `.gitignore` 排除，不入库、不外传。
-- 插件是与主程序同进程的 Python 代码，**没有沙箱**；安装第三方插件前请先阅读源码。
-
-## 许可
-
-MIT，见 `LICENSE`。
+![Alt](https://repobeats.axiom.co/api/embed/629e66a936ab63b8d91a7dceb42437d55857900e.svg "Repobeats analytics image")
