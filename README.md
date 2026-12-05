@@ -1,4 +1,4 @@
-# PZHUtools（攀大工具箱）
+# PZHUtools
 
 ![GitHub Release Date](https://img.shields.io/github/release-date/cellman14/PZHUtools)
 ![GitHub top language](https://img.shields.io/github/languages/top/cellman14/PZHUtools)
