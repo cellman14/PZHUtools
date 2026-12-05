@@ -91,6 +91,48 @@ def build_blueprint(plugin) -> Blueprint:
             return json_response({"ok": False, "error": str(exc)}), 502
         return json_response(result)
 
+    @bp.post("/api/zx/qr/start")
+    def api_zx_qr_start():
+        """生成企业微信扫码图；轮询请用 GET /api/zx/qr/poll?token=…"""
+        try:
+            result = accounts.start("wecom", "qr")
+        except AppError as exc:
+            return json_response({"ok": False, "error": str(exc)}), 500
+        except Exception as exc:  # noqa: BLE001 - 与旧版一致返回 500
+            return json_response(
+                {"ok": False, "error": f"获取二维码失败: {type(exc).__name__}: {exc}"}
+            ), 500
+        return json_response(result)
+
+    @bp.get("/api/zx/qr/poll")
+    def api_zx_qr_poll():
+        """扫码状态轮询；完成时写入 Cookie 与 Token。"""
+        token = request.args.get("token", "").strip()
+        if not token:
+            return json_response({"ok": False, "error": "缺少 token"}), 400
+        try:
+            result = accounts.poll("wecom", token)
+        except ConfigError as exc:
+            return json_response({"ok": False, "error": str(exc)}), 400
+        except AppError as exc:
+            return json_response({"ok": False, "error": str(exc)}), 502
+        except Exception as exc:  # noqa: BLE001 - 轮询接口未知失败按上游错误
+            return json_response({"ok": False, "error": str(exc)}), 502
+        return json_response(result)
+
+    @bp.post("/api/zx/refresh")
+    def api_zx_refresh():
+        """用 vault 中的登录 Cookie 换发 token；会话失效返回 401 提示扫码。"""
+        try:
+            result = accounts.refresh("wecom")
+        except AuthRequired as exc:
+            return json_response({"ok": False, "error": str(exc)}), 401
+        except ConfigError as exc:
+            return json_response({"ok": False, "error": str(exc)}), 400
+        except AppError as exc:
+            return json_response({"ok": False, "error": str(exc)}), 502
+        return json_response(result)
+
     # ── 教务登录 ─────────────────────────────────────────────────
     @bp.post("/api/jwci/login/start")
     def api_jwci_login_start():

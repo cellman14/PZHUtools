@@ -10,7 +10,6 @@
   `refresh_login` 用已存 Cookie 经门户 SSO
   （`RedirectWithUserInfo` → `SsoUrl`，XOR+base64url 加密串）免扫码换发 token
   并滚动保存 Cookie
-- `login`：CLI 兜底，CDP 驱动本机 Chrome/Edge 可见窗口完成扫码
 
 被 Accounts 的 wecom provider 与 Data 的 wecom 门面经 `Src/Boot/ZxBoot` 调用；
 本模块不运行，不含任何 App 路径常量，Cookie/token 保存路径由调用方传入。

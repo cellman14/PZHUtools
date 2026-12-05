@@ -1,7 +1,7 @@
 """智行校园课表接口传输层：Bearer token、禁重定向请求与进程内 TTL 缓存。
 
 zx.pzhu.cn 的日历接口只认 ``Authorization: Bearer <token>``。token 由
-``login.py`` 的企业微信扫码流程签发；本模块只负责「读 token → 请求 → 缓存」，
+``qr_login.py`` 的企业微信扫码流程签发；本模块只负责「读 token → 请求 → 缓存」，
 token 文件路径由调用方传入，库内不含任何 App 路径常量。
 """
 from __future__ import annotations

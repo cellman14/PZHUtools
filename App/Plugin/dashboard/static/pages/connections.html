@@ -41,14 +41,15 @@
     <section class="panel manager-card">
       <div class="manager-top">
         <span class="source-badge source-zx">智</span>
-        <span class="connection-status waiting" id="manager-zx-status">扫码更新</span>
+        <span class="connection-status pending" id="manager-zx-status">检查中</span>
       </div>
       <h2>智行校园</h2>
-      <p>课表实时来源。Token 通过企业微信扫码获取，只写入本机 Data/zx_token.json，无免扫码续期。</p>
+      <p>课表实时来源。Token 只保存在本机 vault；登录 Cookie 未过期时可免扫码换发，过期后需企业微信扫码。</p>
       <div class="manager-actions">
-        <code class="manager-command">python Main.py zx-login</code>
+        <button class="outline-button" type="button" id="zx-refresh">免扫码刷新</button>
+        <button class="outline-button" type="button" id="zx-login">扫码更新</button>
       </div>
-      <p class="manager-cache" id="zx-hint">在项目终端运行上述命令，按提示完成扫码即可写入 Token。</p>
+      <p class="manager-cache" id="zx-hint">点击「免扫码刷新」用本机 Cookie 换发 Token；Cookie 失效后再点「扫码更新」。</p>
     </section>
   </div>
   <section class="panel feed-sources-panel">

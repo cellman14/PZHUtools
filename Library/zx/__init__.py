@@ -6,12 +6,7 @@ from .client import (
     fetch_month,
     fetch_teaching_weeks,
 )
-from .login import (
-    CdpError,
-    ZxLoginError,
-    cli,
-    run_login,
-)
+from .qr_login import ZxLoginError
 from .schedule import (
     current_semester,
     period_fields,
@@ -22,11 +17,9 @@ from .schedule import (
 )
 
 __all__ = [
-    "CdpError",
     "ZxLoginError",
     "ZxScheduleError",
     "clear_cache",
-    "cli",
     "current_semester",
     "fetch_month",
     "fetch_teaching_weeks",
@@ -34,6 +27,5 @@ __all__ = [
     "period_slots",
     "query_day",
     "query_week",
-    "run_login",
     "term_overview",
 ]

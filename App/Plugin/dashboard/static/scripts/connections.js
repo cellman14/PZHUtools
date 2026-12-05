@@ -56,6 +56,92 @@ function submitPassword() {
   }).catch(function (error) { pwdStatus.textContent = "请求失败：" + error.message; }).finally(function () { pwdSubmit.disabled = false; });
 }
 
+/* ── 智行校园：企业微信扫码登录弹窗 ───────────────────────────────── */
+var zxLoginReturnFocus = null;
+var zxQrToken = null;
+var zxQrTimer = null;
+
+function openZxLoginModal() {
+  zxLoginReturnFocus = document.activeElement;
+  zxModal.classList.remove("hidden");
+  zxQrStatus.textContent = ""; zxQrImg.removeAttribute("src");
+  openFocusLayer(zxModal, $("zx-qr-retry"));
+  startZxQr();
+}
+
+function closeZxLoginModal() {
+  zxModal.classList.add("hidden"); stopZxPoll(); zxQrImg.removeAttribute("src");
+  if (focusLayer.element === zxModal) closeFocusLayer(false);
+  if (zxLoginReturnFocus && document.contains(zxLoginReturnFocus) && !zxLoginReturnFocus.disabled) zxLoginReturnFocus.focus({ preventScroll: true });
+  zxLoginReturnFocus = null;
+}
+
+function stopZxPoll() {
+  if (zxQrTimer !== null) { window.clearInterval(zxQrTimer); zxQrTimer = null; }
+  zxQrToken = null;
+}
+
+function pollZxOnce() {
+  if (!zxQrToken) return;
+  fetch(apiUrl("/api/zx/qr/poll?token=" + encodeURIComponent(zxQrToken)), { headers: { Accept: "application/json" } }).then(parseJsonOrThrow).then(function (data) {
+    if (data.done) {
+      stopZxPoll(); zxQrStatus.textContent = "登录成功，正在刷新…";
+      closeZxLoginModal(); showToast("智行 Token 已更新");
+      loadJwciStatus(); loadSchedule(false, true); return;
+    }
+    if (data.expired) { stopZxPoll(); zxQrStatus.textContent = data.message || "二维码已失效，请重新获取。"; return; }
+    if (data.message) zxQrStatus.textContent = data.message;
+  }).catch(function (error) { zxQrStatus.textContent = "轮询失败：" + error.message; });
+}
+
+function startZxQr() {
+  stopZxPoll(); zxQrStatus.textContent = "正在获取二维码…";
+  fetch(apiUrl("/api/zx/qr/start"), { method: "POST", headers: { Accept: "application/json" } }).then(parseJsonOrThrow).then(function (data) {
+    if (!data.ok) { zxQrStatus.textContent = data.error || "获取二维码失败"; return; }
+    zxQrToken = data.token; zxQrImg.src = data.qr_png; zxQrStatus.textContent = "请用企业微信扫码…";
+    zxQrTimer = window.setInterval(pollZxOnce, 2000); pollZxOnce();
+  }).catch(function (error) { zxQrStatus.textContent = "请求失败：" + error.message; });
+}
+
+function refreshZxToken() {
+  var btn = $("zx-refresh");
+  var hint = $("zx-hint");
+  if (btn) btn.disabled = true;
+  if (hint) hint.textContent = "正在用已保存 Cookie 换发 Token…";
+  fetch(apiUrl("/api/zx/refresh"), { method: "POST", headers: { Accept: "application/json" } })
+    .then(parseJsonOrThrow)
+    .then(function (data) {
+      if (!data.ok) {
+        var msg = data.error || "刷新失败";
+        if (hint) hint.textContent = msg;
+        showToast("免扫码刷新失败：" + msg);
+        return;
+      }
+      showToast(data.cookie_refreshed ? "智行 Token 已刷新，Cookie 已滚动更新" : "智行 Token 已刷新");
+      loadJwciStatus(); loadSchedule(false, true);
+    })
+    .catch(function (error) {
+      var msg = error.message || "请求失败";
+      if (hint) hint.textContent = msg;
+      showToast("免扫码刷新失败：" + msg);
+    })
+    .finally(function () { if (btn) btn.disabled = false; });
+}
+
+(function bindZxActions() {
+  var login = $("zx-login");
+  if (login) login.addEventListener("click", openZxLoginModal);
+  var refresh = $("zx-refresh");
+  if (refresh) refresh.addEventListener("click", refreshZxToken);
+  var retry = $("zx-qr-retry");
+  if (retry) retry.addEventListener("click", startZxQr);
+  var close = $("zx-qr-close");
+  if (close) close.addEventListener("click", closeZxLoginModal);
+  var headClose = $("zx-modal-close");
+  if (headClose) headClose.addEventListener("click", closeZxLoginModal);
+  if (zxModal) zxModal.querySelector(".modal-backdrop").addEventListener("click", closeZxLoginModal);
+}());
+
 /* ── 数据源（统一数据层）：列表渲染 + 手动拉取 ─────────────────────── */
 function fmtFeedTime(sec) {
   if (!sec) return "—";
@@ -150,9 +236,18 @@ function loadJwciStatus() {
           ? "已缓存 " + latest.semester + " · 理论 " + latest.theory + " / 实验 " + latest.experimental + " · 更新于 " + (latest.updated_at ? fmtScheduleTimestamp(latest.updated_at) : "未知时间")
           : "尚无教务课表缓存。完成登录后填写学期并同步。";
       }
+      var zxBadge = $("manager-zx-status");
+      if (zxBadge) {
+        zxBadge.className = "connection-status " + (data.zx_token_saved ? "connected" : "waiting");
+        zxBadge.textContent = data.zx_token_saved ? "已登录" : "未登录";
+      }
       var zxHint = $("zx-hint");
-      if (zxHint && data.suggested_semester) {
-        zxHint.textContent = "当前学期推断为 " + data.suggested_semester + "。Token 过期时重新运行 python Main.py zx-login。";
+      if (zxHint) {
+        var hint = data.suggested_semester ? "当前学期推断为 " + data.suggested_semester + "。" : "";
+        hint += data.zx_token_saved
+          ? "Token 更新于 " + (data.zx_token_saved_time ? fmtScheduleTimestamp(data.zx_token_saved_time) : "未知时间") + "；过期后先试「免扫码刷新」，Cookie 失效再「扫码更新」。"
+          : "还没有 Token：点「扫码更新」用企业微信扫码；本地仍有有效 Cookie 时可先试「免扫码刷新」。";
+        zxHint.textContent = hint;
       }
     })
     .catch(function () {

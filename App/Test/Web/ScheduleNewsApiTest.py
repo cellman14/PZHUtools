@@ -58,7 +58,10 @@ class JwciApiTest(AppTestBase):
         self.routes = self.plugin_module("schedule", "routes")
 
     def test_status_payload(self):
-        state = lambda source, kind: SimpleNamespace(present=kind in ("password", "cookies"))
+        state = lambda source, kind: SimpleNamespace(
+            present=kind in ("password", "cookies", "token"),
+            saved_time="2026-12-05 10:00:00" if kind == "token" else None,
+        )
         with patch.object(self.accounts, "credential_state", side_effect=state), \
                 patch.object(self.routes, "jwci_cache_summary",
                              return_value={"semesters": []}), \
@@ -69,6 +72,8 @@ class JwciApiTest(AppTestBase):
         self.assertTrue(data["ok"])
         self.assertTrue(data["credentials_configured"])
         self.assertTrue(data["cookies_saved"])
+        self.assertTrue(data["zx_token_saved"])
+        self.assertEqual(data["zx_token_saved_time"], "2026-12-05 10:00:00")
         self.assertEqual(data["suggested_semester"], "2025-2026-2")
         self.assertIn("cache", data)
 

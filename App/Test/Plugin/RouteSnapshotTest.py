@@ -44,7 +44,13 @@ LEGACY_ROUTES = {
     ("/api/qr/poll", "GET"),
 }
 
-NEW_ROUTES = {("/api/sources", "GET"), ("/api/plugins", "GET")}
+NEW_ROUTES = {
+    ("/api/sources", "GET"),
+    ("/api/plugins", "GET"),
+    ("/api/zx/qr/start", "POST"),
+    ("/api/zx/qr/poll", "GET"),
+    ("/api/zx/refresh", "POST"),
+}
 
 PLUGIN_KEYS = {"dashboard", "feed", "news", "schedule"}
 

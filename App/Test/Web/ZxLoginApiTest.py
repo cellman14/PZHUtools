@@ -10,8 +10,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2]
-if str(APP) not in sys.path:
-    sys.path.insert(0, str(APP))
+LIBRARY = APP.parent / "Library"
+for _path in (APP, LIBRARY):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
 

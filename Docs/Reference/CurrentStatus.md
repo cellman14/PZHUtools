@@ -1,7 +1,7 @@
 # 攀大工具箱当前项目状态
 
-> 更新：2026-12-05（插件化重构落地：App 成为应用根，Core/Accounts/Data/Plugin 四层；
-> 四个内置插件；323 tests OK）。
+> 更新：2026-12-06（智行校园改为看板扫码：纯 HTTP 二维码/状态/回调，
+> token 走回调链 HTML 提取；336 tests OK）。
 > 本文是维护入口：架构、目录职责、接口、数据文件与测试状态都在这里；
 > 需求事实见 `SystemRequirements.md`，操作步骤见 `Docs/HowTo/运行与登录.md`，
 > 插件契约见 `Docs/Reference/PluginAPI.md`，取舍原因见 `Docs/Explanation/迁移与回退取舍.md`。
@@ -21,7 +21,6 @@ App/Main.py（唯一入口）
   │         ├─ schedule 插件：课表回退链、教务状态与同步
   │         ├─ news 插件：NewsStore/NewsRefresher（三频道公告）
   │         └─ framework：GET /api/plugins
-  └─ zx-login：Accounts 的 wecom provider 扫码换取智行 Cookie + Bearer token
 ```
 
 启动：`cd App && python Main.py`，浏览器打开 `http://127.0.0.1:8768`。
@@ -35,7 +34,7 @@ Feed 写合并与 NewsStore 写各自持锁。
 
 | 位置 | 放什么 | 不放什么 |
 |---|---|---|
-| `App/Main.py` | 唯一入口：`sys.path` 装配、看板启动、`zx-login` 子命令 | 业务逻辑 |
+| `App/Main.py` | 唯一入口：`sys.path` 装配、看板启动 | 业务逻辑 |
 | `App/Core/config/` | `ServerConfig`（进程常量）、`Paths`（路径与环境变量）、`Plugins`（禁用清单） | 运行期可变配置 |
 | `App/Core/network/` | `Http` 共享会话工厂、`Origin` 本机来源校验 | 业务请求 |
 | `App/Core/exceptions/` | `AppError` 及 `AuthRequired`/`UpstreamError`/`ConfigError`/`PluginError` | 底层库异常文本 |
@@ -43,13 +42,13 @@ Feed 写合并与 NewsStore 写各自持锁。
 | `App/Accounts/models/` | `Account`、`CredentialSlot`、`CredentialState`、槽位表 | IO |
 | `App/Accounts/storage/` | `Vault`、`CookieStore`、`Dpapi`、`DpapiStore` | 登录流程 |
 | `App/Accounts/session/` | `SessionRegistry`（扫码/浏览器会话 TTL 与互斥） | 凭据持久化 |
-| `App/Accounts/providers/` | 学习通（qr/password）、教务（browser）、智行（qr/CLI） | Flask/路由 |
+| `App/Accounts/providers/` | 学习通（qr/password）、教务（browser）、智行（qr 看板扫码 + 免扫码刷新，CLI 兜底） | Flask/路由 |
 | `App/Accounts/Manager.py` | 对外唯一入口：status/start/poll/logout/credential_state 等 | Data/Plugin 导入 |
 | `App/Data/base/` | `SourceFacade` 协议、Library 异常到 Core 异常的映射 | 登录、写凭据 |
 | `App/Data/{xuexitong,academic,wecom}/` | 三个只读门面 | 缓存落盘、Flask |
 | `App/Plugin/base/` | 插件契约：版本、清单、上下文、加载器、Flask 工厂 | 任何具体业务 |
 | `App/Plugin/<key>/` | 插件实现（dashboard/feed/schedule/news）与 `storage/` | 跨插件导入 |
-| `App/Test/` | unittest 套件 323 项（Core/Accounts/Data/Plugin/Web） | — |
+| `App/Test/` | unittest 套件 336 项（Core/Accounts/Data/Plugin/Web） | — |
 | `Library/chaoxing|jwci|pzhunews|zx/` | 逆向解析与登录实现，不运行、不持路由 | App 路径常量 |
 | `App/Plugin/dashboard/static/` | index.html + components/pages/scripts/styles | 构建产物 |
 | `Docs/api/` | 全部外源接口逆向文档 | 真实凭据 |
@@ -93,13 +92,14 @@ Feed 写合并与 NewsStore 写各自持锁。
 
 - `Vault`：槽位 → 路径、原子读写、存在性/保存时间/方式；`CookieStore` 读写
   `{"cookies": {...}}`；`Dpapi`/`DpapiStore` 仅在 Windows 可用，密文格式与旧版一致。
-- `SessionRegistry`：交互式登录会话（学习通扫码 uuid/enc、教务 Selenium driver）的
-  TTL（扫码 300 秒、教务 900 秒）、互斥与 `atexit` 关闭。
+- `SessionRegistry`：交互式登录会话（学习通扫码 uuid/enc、智行扫码 context、
+  教务 Selenium driver）的 TTL（扫码 300 秒、教务 900 秒）、互斥与 `atexit` 关闭。
 - Providers：学习通 `qr`/`password`；教务 `browser`（可见窗口，验证码人工）；
-  智行 `qr`（CLI）。登录成功统一经 `AccountManager._notify_login` 通知订阅者
-  （feed 插件据此立即拉取，避免跨插件依赖）。
-- `AccountManager` 对外：`status/source_status/start/poll/logout/credential_state/
-  delete_credential/zx_login/close`，以及登录监听器；不暴露 Vault 路径。
+  智行 `qr`（纯 HTTP 二维码/状态/回调 + HTML 提取 token）。登录成功
+  统一经 `AccountManager._notify_login` 通知订阅者（feed 插件据此立即拉取，
+  避免跨插件依赖）。
+- `AccountManager` 对外：`status/source_status/start/poll/refresh/logout/credential_state/
+  delete_credential/close`，以及登录监听器；不暴露 Vault 路径。
 
 ## 5. 数据门面（Data）
 
@@ -201,7 +201,7 @@ cd /d F:\Project\chongyu\Project\PZHUtools\App
 python -m unittest discover -s Test -t . -p "*Test.py"
 ```
 
-当前：**323 tests OK**（2026-12-05 实测，约 5 秒）。测试为每个用例创建独立临时
+当前：**336 tests OK**（2026-12-06 实测，约 4 秒）。测试为每个用例创建独立临时
 运行数据目录（`PZHUTOOLS_DATA_DIR`），不触碰真实 vault。
 
 覆盖范围：
@@ -221,13 +221,31 @@ python -m unittest discover -s Test -t . -p "*Test.py"
 `/api/news`（历史归档）、`/api/plugins`（四插件 loaded）、`/` 与 `/static/app.js` 均 200；
 迁移后的 Cookie/token 重启仍有效。
 
+智行扫码（2026-12-06 实测，服务 `python Main.py`）：`POST /api/zx/qr/start`
+返回 token 与 `data:image/png;base64,…`（解码为 585×585 PNG）；
+`GET /api/zx/qr/poll?token=…` 返回 `done:false` 与「请用企业微信扫码…」；
+缺 token/未知 token 均 400；`GET /api/jwci/status` 的 `zx_token_saved` /
+`zx_token_saved_time` 与 vault 一致；看板弹窗打开后二维码正常渲染。
+真实手机扫码确认后的完整落盘待人工验证。
+
+智行免扫码刷新（2026-12-06 实测，真实 vault Cookie）：`POST /api/zx/refresh`
+返回 `{ok:true, token_saved:true, cookie_refreshed:true}`；vault 两个文件
+`source` 变 `wecom_sso_refresh`、`saved_time` 更新，新 token（320 字符）经
+`GetTeachingWeeks` 验证有效，`/api/schedule?source=zx&refresh=1` 返回实时数据
+（daily 138 / weekly 163，cached=false）；前端「免扫码刷新」按钮 toast 与
+徽标/hint 联动正常。链路：`RedirectWithUserInfo`（旧 Cookie）→ 302 `SsoUrl`
+（服务器填入 userInfo）→ 全新会话得新 Cookie 与 MyCalendar 隐藏域 token。
+
 ## 12. 明确未实现 / 已知缺口
 
 - **无鉴权、无 HTTPS**：只监听 127.0.0.1；公网部署前必须先补认证与访问控制。
 - **无代理支持**：公告抓取与各登录链路均直连；学校站点不可直连时只能失败并记录。
-- **智行 token 手动续期**：`python Main.py zx-login` 扫码换 token，无免扫码刷新。
+- **智行 token 续期**：Cookie 未过期时「免扫码刷新」（`/api/zx/refresh`）换 token
+  并滚动 Cookie；Cookie 也失效后需「扫码更新」重新扫码。
 - **教务登录需人工验证码**：Selenium 可见窗口；凭据自动填表，验证码留给用户。
-- **企业微信无 Web 登录页**：只保留 CLI（`zx-login`）。
+- **智行 token 取值依赖页面结构**：token 从 MyCalendar 隐藏域 `accessToken`
+  解析（只此一处，内联脚本正则在 2026-12-06 清理中删除）；页面改版导致
+  提取失败时只能重新扫码重试，等站方恢复页面结构。
 - 前端待办/消息页仍读 `/api/pending`、`/api/messages`，未切到 `/api/feed/items`。
 - 课表周锚点（第 1 周周一）需用户填写；错误锚点会让 daily 日期整体偏移。
 - 公告抓取失败时保留旧归档，不自动降级到任何镜像或缓存站。
@@ -244,3 +262,15 @@ python -m unittest discover -s Test -t . -p "*Test.py"
   DPAPI 迁入 `Accounts/storage`；运行数据迁入 vault 与插件 storage 并更新
   `.gitignore`；删除旧 `App/pzhutools`；测试 174 → 323；
   新增 `Docs/api/` 全套与插件 HowTo/Reference。
+- 2026-12-06 智行校园改为看板扫码：`Library/zx/qr_login.py` 纯 HTTP 获取二维码与
+  扫码状态、回调写 Cookie；token 从回调链与课表页 HTML 提取；
+  新增 `/api/zx/qr/start|poll` 与弹窗前端；`zx-login` CLI 保留兜底；测试 323 → 336。
+- 2026-12-06 智行免扫码刷新：破解门户 SSO（`encryptString` XOR+base64url、
+  `RedirectWithUserInfo` → `SsoUrl` → MyCalendar 隐藏域 `accessToken`），
+  新增 `refresh_login`、`POST /api/zx/refresh` 与前端「免扫码刷新」按钮；
+  修复 token 提取（改为解析隐藏域 JSON；旧正则只认 `uqe` 前缀且被 `&quot;`
+  实体破坏，已随 2026-12-06 清理删除）；
+  token 提取同时用于扫码链路；测试 336 → 341。
+- 2026-12-06 移除终端兜底：删除 `zx-login` CLI 与 `Library/zx/login.py`（CDP
+  可见浏览器扫码），常量、Cookie/token 写盘与验证并入 `qr_login.py`；
+  测试 341 → 339。

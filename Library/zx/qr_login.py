@@ -14,26 +14,31 @@ import html as html_lib
 import json
 import random
 import re
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 
-from zx.login import (
-    AGENTID,
-    APPID,
-    LOGIN_URL,
-    REDIRECT_URI,
-    STATE,
-    TARGET_URL,
-    WECOM_UA,
-    ZX_BASE,
-    ZxLoginError,
-    _has_auth_cookie,
-    _verify_token,
-    _write_cookies,
-    _write_token,
+LOGIN_URL = "https://login.work.weixin.qq.com/wwlogin/sso/login"
+ZX_BASE = "http://zx.pzhu.cn"
+REDIRECT_URI = ZX_BASE + "/Login/WeiXinLoginCallback"
+TARGET_URL = ZX_BASE + "/Schedule/Schedule/MyCalendar"
+STATE = "Schedule|"
+APPID = "ww89f81303664ac006"
+AGENTID = "1000079"
+
+WECOM_UA = (
+    "Mozilla/5.0 (Linux; Android 10; VOG-AL10 Build/HUAWEIVOG-AL10; wv) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 "
+    "Chrome/86.0.4240.99 Mobile Safari/537.36 "
+    "wxwork/3.1.20 MicroMessenger/7.0.1 NetType/WIFI Language/zh"
 )
+
+
+class ZxLoginError(RuntimeError):
+    """企业微信扫码或学校登录失败。"""
+
 
 STATUS_URL = (
     "https://login.work.weixin.qq.com/wwlogin/monoApi/sso/login/getWebQrCodeStatus"
@@ -199,8 +204,7 @@ def complete_login(
         detail = "、".join(names) if names else "无"
         raise ZxLoginError(
             f"学校登录回调未下发登录 Cookie（{_chain_detail(hops)}；"
-            f"pzhu Cookie：{detail}），请重新扫码；"
-            "若持续失败可运行 python Main.py zx-login 兜底。"
+            f"pzhu Cookie：{detail}），请重新扫码。"
         )
     try:
         _write_cookies(cookies, Path(cookies_path), source="wecom_qr_login_web")
@@ -224,8 +228,7 @@ def complete_login(
     if not token:
         raise ZxLoginError(
             "登录 Cookie 已保存，但回调链 HTML 中没有 accessToken"
-            f"（{_chain_detail(hops)}）；请重新扫码，"
-            "或运行 python Main.py zx-login 兜底。"
+            f"（{_chain_detail(hops)}）；请重新扫码。"
         )
     _save_token(token, Path(token_path))
     return {"token_saved": True, "method": "html", "cookie_count": len(cookies)}
@@ -576,7 +579,7 @@ def _open_schedule_page(session: requests.Session) -> requests.Response:
     if "/Login/" in (urlsplit(final_url).path or "/") or "WeiXinLogin" in final_url:
         raise ZxLoginError("登录后仍被重定向到登录页，Cookie 可能无效，请重新扫码。")
     if "请在企业微信中打开" in response.text:
-        raise ZxLoginError("课表页要求在企业微信中打开，请用 CLI 兜底扫码。")
+        raise ZxLoginError("课表页要求在企业微信中打开，请重新扫码。")
     match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.S | re.I)
     title = re.sub(r"\s+", " ", match.group(1)).strip() if match else ""
     if "error" in title.lower() or "404" in title:
@@ -596,4 +599,85 @@ def _token_from_hidden_input(html: str) -> str:
         return ""
     token = payload.get("access_token")
     return str(token).strip() if token else ""
+
+
+def _has_auth_cookie(cookies: list[dict]) -> bool:
+    return any(
+        "ASPXAUTH" in str(cookie.get("name", "")).upper() for cookie in cookies
+    )
+
+
+def _write_cookies(
+    cookies: list[dict], path: Path, *, source: str = "wecom_qr_login_web"
+) -> int:
+    simple: dict[str, str] = {}
+    details: list[dict] = []
+    for cookie in cookies:
+        name = str(cookie.get("name", ""))
+        if not name:
+            continue
+        value = str(cookie.get("value", ""))
+        simple[name] = value
+        details.append(
+            {
+                "domain": str(cookie.get("domain", "")),
+                "httpOnly": bool(cookie.get("httpOnly")),
+                "name": name,
+                "path": str(cookie.get("path", "/")),
+                "sameSite": str(cookie.get("sameSite", "")),
+                "secure": bool(cookie.get("secure")),
+                "value": value,
+            }
+        )
+    payload = {
+        "cookies": simple,
+        "cookie_details": details,
+        "saved_time": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "source": source,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return len(simple)
+
+
+def _write_token(
+    token: str, path: Path, *, source: str = "wecom_qr_login_web"
+) -> None:
+    payload = {
+        "access_token": token,
+        "saved_time": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "source": source,
+        "note": "Authorization: Bearer <access_token>; cookie not required",
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _verify_token(token: str) -> tuple[bool, str]:
+    try:
+        response = requests.get(
+            ZX_BASE + "/api/Sch/GetTeachingWeeks",
+            params={"year": datetime.now().year},
+            headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        return False, f"请求失败：{exc}"
+    if response.status_code in (401, 403):
+        return False, f"HTTP {response.status_code}，token 未被接受"
+    if response.status_code != 200:
+        return False, f"HTTP {response.status_code}"
+    try:
+        data = response.json()
+    except ValueError:
+        return False, "响应不是 JSON"
+    if not isinstance(data, list) or not data:
+        return False, "学期列表为空或结构异常"
+    return True, f"GetTeachingWeeks 返回 {len(data)} 个学期"
 

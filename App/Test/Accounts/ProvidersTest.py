@@ -22,6 +22,7 @@ from Accounts.storage.Vault import Vault  # noqa: E402
 from chaoxing.Src.Boot.ChaoxingBoot import SessionError  # noqa: E402
 from Core.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
 from jwci.Src.Boot.JwciBoot import JwciBrowserLoginError  # noqa: E402
+from zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
 
 XUEXITONG_COOKIES = slot("xuexitong", "cookies")
 ACADEMIC_COOKIES = slot("academic", "cookies")
@@ -284,32 +285,170 @@ class AcademicProviderTest(ProviderCase):
         self.assertFalse(self.vault.exists(ACADEMIC_COOKIES))
 
 
+class FakeRequestsSession:
+    def __init__(self) -> None:
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class WecomProviderTest(ProviderCase):
-    def test_status_follows_token_slot(self):
+    def make(self) -> WecomProvider:
         provider = WecomProvider(self.vault)
+        self.addCleanup(provider.close)
+        return provider
+
+    def _start(self, provider: WecomProvider, session=None) -> str:
+        context = {"session": session or FakeRequestsSession()}
+        with patch(
+            "Accounts.providers.wecom.prepare_qr_login",
+            return_value=(context, b"\x89PNG-fake"),
+        ):
+            return provider.start("qr")["token"]
+
+    def test_status_follows_token_slot(self):
+        provider = self.make()
         self.assertFalse(provider.status()["logged_in"])
         self.vault.write_payload(slot("wecom", "token"), {"access_token": "x"})
         self.assertTrue(provider.status()["logged_in"])
 
-    def test_start_requires_cli(self):
+    def test_qr_start_returns_token_and_png(self):
+        provider = self.make()
+        context = {"session": FakeRequestsSession()}
+        with patch(
+            "Accounts.providers.wecom.prepare_qr_login",
+            return_value=(context, b"\x89PNG-fake"),
+        ):
+            result = provider.start("qr")
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["token"])
+        self.assertTrue(result["qr_png"].startswith("data:image/png;base64,"))
+        self.assertIn("lock", context)
+
+    def test_poll_unknown_token(self):
         with self.assertRaises(ConfigError):
-            WecomProvider(self.vault).start("qr")
+            self.make().poll("missing")
+
+    def test_poll_waiting_and_scanned(self):
+        provider = self.make()
+        token = self._start(provider)
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            return_value={"state": "waiting", "message": "请用企业微信扫码…"},
+        ):
+            result = provider.poll(token)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["done"])
+        self.assertIn("扫码", result["message"])
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            return_value={"state": "scanned", "message": "已扫码，请在手机上确认…"},
+        ):
+            result = provider.poll(token)
+        self.assertFalse(result["done"])
+        self.assertIn("确认", result["message"])
+
+    def test_poll_expired_pops_session(self):
+        provider = self.make()
+        token = self._start(provider)
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            return_value={"state": "expired", "message": "二维码已失效，请重新获取。"},
+        ):
+            result = provider.poll(token)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["expired"])
+        with self.assertRaises(ConfigError):
+            provider.poll(token)
+
+    def test_poll_upstream_error_type(self):
+        provider = self.make()
+        token = self._start(provider)
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            side_effect=ZxLoginError("网络不通"),
+        ):
+            with self.assertRaises(UpstreamError):
+                provider.poll(token)
+
+    def test_poll_success_completes_with_vault_paths(self):
+        provider = self.make()
+        token = self._start(provider)
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            return_value={"state": "success", "auth_code": "code-1"},
+        ), patch(
+            "Accounts.providers.wecom.complete_login",
+            return_value={"token_saved": True, "cookie_count": 3},
+        ) as complete:
+            result = provider.poll(token)
+        self.assertTrue(result["done"])
+        self.assertTrue(result["token_saved"])
+        self.assertEqual(result["cookie_count"], 3)
+        kwargs = complete.call_args.kwargs
+        self.assertEqual(
+            kwargs["cookies_path"], self.vault.slot_path(slot("wecom", "cookies"))
+        )
+        self.assertEqual(
+            kwargs["token_path"], self.vault.slot_path(slot("wecom", "token"))
+        )
+        with self.assertRaises(ConfigError):
+            provider.poll(token)
+
+    def test_poll_completion_failure_returns_expired(self):
+        provider = self.make()
+        token = self._start(provider)
+        with patch(
+            "Accounts.providers.wecom.poll_qr_login_once",
+            return_value={"state": "success", "auth_code": "code-1"},
+        ), patch(
+            "Accounts.providers.wecom.complete_login",
+            side_effect=ZxLoginError("学校回调失败"),
+        ):
+            result = provider.poll(token)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["expired"])
+        self.assertIn("学校回调失败", result["message"])
+
+    def test_refresh_calls_library_with_vault_paths(self):
+        provider = self.make()
+        with patch(
+            "Accounts.providers.wecom.refresh_login",
+            return_value={"token_saved": True, "cookie_refreshed": True},
+        ) as refresh:
+            result = provider.refresh()
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["token_saved"])
+        self.assertTrue(result["cookie_refreshed"])
+        kwargs = refresh.call_args.kwargs
+        self.assertEqual(
+            kwargs["cookies_path"], self.vault.slot_path(slot("wecom", "cookies"))
+        )
+        self.assertEqual(
+            kwargs["token_path"], self.vault.slot_path(slot("wecom", "token"))
+        )
+
+    def test_refresh_failure_maps_to_auth_required(self):
+        provider = self.make()
+        with patch(
+            "Accounts.providers.wecom.refresh_login",
+            side_effect=ZxLoginError("登录会话已失效，请扫码更新。"),
+        ):
+            with self.assertRaises(AuthRequired) as ctx:
+                provider.refresh()
+        self.assertIn("扫码", str(ctx.exception))
 
     def test_logout_removes_token_and_cookies(self):
-        provider = WecomProvider(self.vault)
+        provider = self.make()
+        session = FakeRequestsSession()
+        self._start(provider, session)
         self.vault.write_payload(slot("wecom", "token"), {"access_token": "x"})
         self.vault.write_payload(slot("wecom", "cookies"), {"cookies": {"a": "1"}})
         provider.logout()
+        self.assertTrue(session.closed)
         self.assertFalse(self.vault.exists(slot("wecom", "token")))
         self.assertFalse(self.vault.exists(slot("wecom", "cookies")))
-
-    def test_cli_passes_vault_slot_defaults(self):
-        provider = WecomProvider(self.vault)
-        with patch("zx.Src.Boot.ZxBoot.cli", return_value=0) as cli:
-            self.assertEqual(provider.cli(["--probe"]), 0)
-        kwargs = cli.call_args.kwargs
-        self.assertEqual(kwargs["default_cookies"], self.vault.slot_path(slot("wecom", "cookies")))
-        self.assertEqual(kwargs["default_token"], self.vault.slot_path(slot("wecom", "token")))
 
 
 if __name__ == "__main__":

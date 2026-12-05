@@ -44,3 +44,29 @@
     </div>
   </div>
 </div>
+
+<div id="zx-login-modal" class="modal hidden" aria-modal="true" role="dialog" aria-labelledby="zx-login-modal-title">
+  <div class="modal-backdrop">
+  </div>
+  <div class="modal-card">
+    <div class="modal-heading">
+      <div>
+        <p class="eyebrow">ZX CAMPUS</p>
+        <h2 class="modal-title" id="zx-login-modal-title">更新智行校园 Token</h2>
+      </div>
+      <button type="button" class="icon-button subtle" id="zx-modal-close" aria-label="关闭智行登录窗口">×</button>
+    </div>
+    <div class="modal-panel">
+      <p class="modal-desc">使用企业微信扫描二维码，确认后自动写入本机 Token。</p>
+      <div class="qr-wrap">
+        <img id="zx-qr-img" class="qr-img" alt="企业微信登录二维码" width="220" height="220" />
+      </div>
+      <p id="zx-qr-status" class="modal-status" role="status">
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="zx-qr-retry" class="primary-button">获取 / 刷新二维码</button>
+        <button type="button" id="zx-qr-close" class="outline-button">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
