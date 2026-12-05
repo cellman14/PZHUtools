@@ -19,6 +19,12 @@ from zx.login import (
     cli,
     run_login,
 )
+from zx.qr_login import (
+    complete_login,
+    poll_qr_login_once,
+    prepare_qr_login,
+    refresh_login,
+)
 from zx.schedule import (
     current_semester,
     period_fields,
@@ -35,13 +41,17 @@ __all__ = [
     "ZxScheduleError",
     "clear_cache",
     "cli",
+    "complete_login",
     "current_semester",
     "fetch_month",
     "fetch_teaching_weeks",
     "period_fields",
     "period_slots",
+    "poll_qr_login_once",
+    "prepare_qr_login",
     "query_day",
     "query_week",
+    "refresh_login",
     "run_login",
     "term_overview",
     "verify_token",

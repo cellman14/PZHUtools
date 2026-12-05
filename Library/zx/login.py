@@ -398,7 +398,9 @@ class NetworkLog:
         cdp.events.clear()
 
 
-def _write_cookies(cookies: list[dict], path: Path) -> int:
+def _write_cookies(
+    cookies: list[dict], path: Path, *, source: str = "wecom_qr_login_browser"
+) -> int:
     simple: dict[str, str] = {}
     details: list[dict] = []
     for cookie in cookies:
@@ -422,7 +424,7 @@ def _write_cookies(cookies: list[dict], path: Path) -> int:
         "cookies": simple,
         "cookie_details": details,
         "saved_time": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "source": "wecom_qr_login_browser",
+        "source": source,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -460,11 +462,13 @@ def _verify(cookies: list[dict]) -> tuple[bool, str]:
     return True, f"HTTP 200, {len(response.content)} bytes, title={title or '(无)'}, url={final_url}"
 
 
-def _write_token(token: str, path: Path) -> None:
+def _write_token(
+    token: str, path: Path, *, source: str = "wecom_qr_login_browser"
+) -> None:
     payload = {
         "access_token": token,
         "saved_time": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "source": "wecom_qr_login_browser",
+        "source": source,
         "note": "Authorization: Bearer <access_token>; cookie not required",
     }
     path.parent.mkdir(parents=True, exist_ok=True)

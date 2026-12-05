@@ -90,6 +90,18 @@ class AccountManagerTest(unittest.TestCase):
             self.manager.poll("academic", "t")
         self.assertEqual(calls, [])
 
+    def test_refresh_delegates_and_notifies(self):
+        calls = []
+        self.manager.add_login_listener(lambda source, result: calls.append(source))
+        provider = self.manager.provider("wecom")
+        with patch.object(
+            provider, "refresh", return_value={"ok": True, "token_saved": True}
+        ) as refresh:
+            result = self.manager.refresh("wecom")
+        self.assertTrue(result["ok"])
+        refresh.assert_called_once_with()
+        self.assertEqual(calls, ["wecom"])
+
     def test_listener_exception_does_not_break_login(self):
         def boom(source, result):
             raise RuntimeError("listener 故障")

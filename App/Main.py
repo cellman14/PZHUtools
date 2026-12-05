@@ -1,13 +1,3 @@
-"""攀大工具箱入口（PZHUtools）。
-
-开发：在 App 下执行 python Main.py。
-子命令：
-  （默认）   启动本地看板：插件自动发现装载 + Web 服务（127.0.0.1:8768）
-  zx-login   企业微信扫码获取智行校园 Cookie 与 Bearer token（到期后重跑）
-
-插件（App/Plugin/<key>/）由框架自动发现：复制目录即安装，
-单个插件失败只标记 failed（见 GET /api/plugins），不影响应用启动。
-"""
 from __future__ import annotations
 
 import os
@@ -35,7 +25,7 @@ def _run_server() -> int:
     app = create_app(accounts, data)
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
-    print(f"打开浏览器访问 http://{HOST}:{PORT}/ （仅本机）")
+    print(f"打开浏览器访问 http://{HOST}:{PORT}")
     # 默认不自动开浏览器；自动开设置 PZHUTOOLS_OPEN_BROWSER=1
     if os.environ.get("PZHUTOOLS_OPEN_BROWSER") == "1":
         webbrowser.open(f"http://{HOST}:{PORT}/")

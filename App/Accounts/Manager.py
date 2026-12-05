@@ -96,6 +96,13 @@ class AccountManager:
             self._notify_login(source, result)
         return result
 
+    def refresh(self, source: str) -> dict:
+        """免扫码刷新登录态（当前仅 wecom 支持）；会话失效抛 AuthRequired。"""
+        result = self.provider(source).refresh()
+        if login_completed(result):
+            self._notify_login(source, result)
+        return result
+
     def logout(self, source: str) -> None:
         self.provider(source).logout()
 

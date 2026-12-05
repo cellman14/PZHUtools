@@ -53,6 +53,9 @@ class AccountProvider:
     def poll(self, token: str) -> dict:
         raise ConfigError(f"{self.label}不支持登录轮询")
 
+    def refresh(self) -> dict:
+        raise ConfigError(f"{self.label}不支持免扫码刷新")
+
     def logout(self) -> None:
         self.vault.delete(self.login_slot())
 
