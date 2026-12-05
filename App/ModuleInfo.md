@@ -6,9 +6,8 @@ PZHUtools 应用根：本地 Flask 看板、账号与数据门面、插件框架
 ## 实际建立的实例
 
 - `Main.py`（MainEntryFile）：唯一入口。把 `App/`、项目根、`Library/` 放入
-  `sys.path`；默认装配 `AccountManager` + `DataSources` 并启动看板，
-  智行 token 由看板「扫码更新」获取、「免扫码刷新」滚动续期，`zx-login`
-  子命令为兜底。
+  `sys.path`；装配 `AccountManager` + `DataSources` 并启动看板；
+  智行 token 由看板「扫码更新」获取、「免扫码刷新」滚动续期。
 - Module `Core`：`config/`（`ServerConfig` 进程常量、`Paths` 路径解析、
   `Plugins.DISABLED_PLUGINS`）、`network/`（`Http` 会话工厂、`Origin` 本机校验）、
   `exceptions/`（`AppError` → `AuthRequired`/`UpstreamError`/`ConfigError`/`PluginError`）、

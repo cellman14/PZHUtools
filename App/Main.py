@@ -42,16 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
-    if args and args[0] == "zx-login":
-        from Accounts.Manager import AccountManager
-
-        accounts = AccountManager()
-        try:
-            return accounts.zx_login(args[1:])
-        finally:
-            accounts.close()
     if args:
-        print(f"未知子命令：{args[0]}（可用：zx-login；不带参数启动看板）", file=sys.stderr)
+        print(f"未知参数：{args[0]}（不带参数启动看板）", file=sys.stderr)
         return 2
     return _run_server()
 

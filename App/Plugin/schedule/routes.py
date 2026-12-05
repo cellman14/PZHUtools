@@ -1,7 +1,3 @@
-"""课表插件路由：/api/schedule、/api/jwci/status、POST /api/jwci/sync。
-
-响应结构与旧 WebServer 保持一致；登录态从 vault 读取。
-"""
 from __future__ import annotations
 
 from flask import Blueprint, request
@@ -56,6 +52,7 @@ def build_blueprint(plugin) -> Blueprint:
     def api_jwci_status():
         """登录与缓存概况；suggested_semester 供同步表单预填。"""
         accounts = plugin.ctx.accounts
+        zx_token = accounts.credential_state("wecom", "token")
         return json_response(
             {
                 "ok": True,
@@ -63,6 +60,8 @@ def build_blueprint(plugin) -> Blueprint:
                 "credentials_configured": accounts.credential_state(
                     "academic", "password"
                 ).present,
+                "zx_token_saved": zx_token.present,
+                "zx_token_saved_time": zx_token.saved_time,
                 "cache": jwci_cache_summary(_storage()),
                 "suggested_semester": cached_semester(_storage())
                 or suggest_semester(_data()),

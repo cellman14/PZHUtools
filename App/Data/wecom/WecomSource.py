@@ -1,8 +1,3 @@
-"""企业微信/智行门面：学期、教学周与月度事件。
-
-只读；token 由 Accounts 的 wecom provider 扫码获取（``python Main.py zx-login``）。
-token 缺失/被拒抛 ``AuthRequired``，其余上游失败抛 ``UpstreamError``。
-"""
 from __future__ import annotations
 
 from datetime import date
@@ -39,7 +34,7 @@ class WecomSource(SourceFacade):
     def _require_token(self) -> None:
         if not self._vault.exists(_TOKEN):
             raise AuthRequired(
-                "企业微信尚未登录，请先在终端运行：python Main.py zx-login"
+                "智行校园未连接，请在连接管理页点击「扫码更新」用企业微信扫码；"
             )
 
     def _call(self, func, *args, **kwargs):

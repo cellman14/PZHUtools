@@ -1,4 +1,3 @@
-"""账号来源 provider 公共骨架：凭据状态、登录入口与登出入口。"""
 from __future__ import annotations
 
 from Accounts.models.Credential import (
@@ -13,12 +12,6 @@ from Core.exceptions import ConfigError
 
 
 class AccountProvider:
-    """每个外源一个 provider：单账号、按槽位读写凭据。
-
-    子类实现 ``login_slot`` 并覆盖 ``start``/``poll``/``logout``；
-    ``start``/``poll`` 返回可直接并入 HTTP 响应的字典（含 ``ok`` 字段），
-    失败一律抛 Core 异常，由路由层决定状态码。
-    """
 
     source: str = ""
     methods: tuple[str, ...] = ()
@@ -60,4 +53,4 @@ class AccountProvider:
         self.vault.delete(self.login_slot())
 
     def close(self) -> None:
-        """释放交互式登录会话；应用退出时由 Manager 调用。"""
+        pass

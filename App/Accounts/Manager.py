@@ -113,13 +113,6 @@ class AccountManager:
         """删除单个凭据（目前用于教务 DPAPI 账密），不影响登录 Cookie。"""
         self._vault.delete(slot(source, kind))
 
-    def zx_login(self, argv: list[str] | None = None) -> int:
-        """`python Main.py zx-login` 的桥接；默认保存到 vault 槽位。"""
-        provider = self.provider("wecom")
-        if not isinstance(provider, WecomProvider):
-            raise RuntimeError("wecom provider 未装配")
-        return provider.cli(argv)
-
     def close(self) -> None:
         for provider in self._providers.values():
             provider.close()

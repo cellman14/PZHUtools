@@ -13,7 +13,7 @@
   - Module `Accounts`：账号模型、Vault/CookieStore/DPAPI、登录会话、三个 provider、Manager
   - Module `Data`：学习通/教务/智行只读门面与统一错误映射
   - Module `Plugin`：稳定插件契约（base）与四个内置插件 dashboard/feed/schedule/news
-  - `Main.py`：唯一入口（默认启动看板；智行 token 走看板扫码/免扫码刷新，`zx-login` 兜底）
+  - `Main.py`：唯一入口（启动看板；智行 token 走看板扫码/免扫码刷新）
   - `App/ModuleInfo.md`：App 实际建立的实例摘要
 - `Library/chaoxing/` → LibraryModuleSpace / ModuleDirectory `chaoxing`（学习通库；迁移自 chaoxingtodo）
 - `Library/jwci/` → LibraryModuleSpace / ModuleDirectory `jwci`（教务库）

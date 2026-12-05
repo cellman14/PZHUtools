@@ -1,4 +1,3 @@
-"""AccountManager：来源枚举、状态汇总、凭据删除与 zx-login 桥接。"""
 from __future__ import annotations
 
 import sys
@@ -48,12 +47,6 @@ class AccountManagerTest(unittest.TestCase):
         self.assertTrue(state.present)
         self.manager.delete_credential("academic", "password")
         self.assertFalse(self.manager.credential_state("academic", "password").present)
-
-    def test_zx_login_delegates_to_wecom_provider(self):
-        provider = self.manager.provider("wecom")
-        with patch.object(provider, "cli", return_value=7) as cli:
-            self.assertEqual(self.manager.zx_login(["--probe"]), 7)
-        cli.assert_called_once_with(["--probe"])
 
     # ── 登录成功监听（feed 退避重置用）────────────────────────────
     def test_listener_fires_on_password_completion(self):

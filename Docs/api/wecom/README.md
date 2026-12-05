@@ -27,8 +27,6 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 `encryptString`：明文与固定密钥循环 XOR 后 base64url（去填充），明文模板与
 密钥见 `endpoints.md`。看板「免扫码刷新」按钮对应 `POST /api/zx/refresh`。
 
-命令行 `python Main.py zx-login` 保留为兜底（可见浏览器 + 手动扫码）。
-
 ## SSO 参数（学校公开的企业应用参数，非用户隐私）
 
 - 登录地址：`https://login.work.weixin.qq.com/wwlogin/sso/login`
@@ -48,8 +46,8 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 
 - Cookie：域含 `pzhu.cn` 的 Cookie，存档为
   `{"cookies": {...}, "cookie_details": [...], "saved_time": "ISO", "source": …}`；
-  `source` 为 `wecom_qr_login_web`（扫码）、`wecom_sso_refresh`（免扫码刷新
-  滚动写入）或 `wecom_qr_login_browser`（兜底 CLI）。
+  `source` 为 `wecom_qr_login_web`（扫码）或 `wecom_sso_refresh`（免扫码刷新
+  滚动写入）。
 - Token：`{"access_token": "<placeholder>", "saved_time": "ISO",
   "source": …, "note": "Authorization: Bearer <access_token>; cookie not required"}`。
 - token 有效期以隐藏域中的 `expires_in` 为准（实测 1209599 秒 ≈ 14 天）；

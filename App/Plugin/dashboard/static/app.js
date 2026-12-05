@@ -10,6 +10,7 @@ if (sidebarToggle) sidebarToggle.addEventListener("click", function () { setSide
 if ($("sidebar-backdrop")) $("sidebar-backdrop").addEventListener("click", function () { setSidebar(false); });
 document.addEventListener("keydown", function (event) {
   if (event.key !== "Escape") return;
+  if (!zxModal.classList.contains("hidden")) { closeZxLoginModal(); return; }
   if (!modal.classList.contains("hidden")) { closeLoginModal(); return; }
   if (sidebar.classList.contains("open")) setSidebar(false);
 });
