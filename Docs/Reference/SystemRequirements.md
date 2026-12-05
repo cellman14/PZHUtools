@@ -6,19 +6,50 @@
 它是持续更新的需求事实来源，不把建议、示例或技术假设写成已确认需求。
 实现细节与接口事实见 `CurrentStatus.md`；两者的关系是「为什么做 / 做了什么」。
 
-- 当前阶段：V1 本地可用，准备开源协作；建站部署未开始
+- 当前阶段：V1 本地可用，插件化架构落地；准备开源协作；建站部署未开始
 - 首次建立：2026-12-03
-- 最后更新：2026-12-03
+- 最后更新：2026-12-05
 - 实现状态：Python 3.12 + Flask 本地看板，监听 `127.0.0.1:8768`；学习通待办与消息、
-  课表聚合（智行 + 教务）、校园公告与要闻三类功能已落地；174 tests OK。
+  课表聚合（智行 + 教务）、校园公告与要闻三类功能已插件化；323 tests OK。
 
 ## 已确认需求
 
 ### 产品定位
 
 - 面向攀枝花学院的本地校园工具箱，先自用、再开源给同学共同开发，后续再考虑建站。
+- **长期目标：让每个学生都能自由开发属于自己的工具并相互分享**。插件是分享单元：
+  复制目录即安装、启动自动发现、单插件失败不影响应用。
 - 功能从原项目迁移：复制改造，原项目保留不动，两个项目独立演进。
 - PZHUtools 使用独立登录态，不复用原项目的 Cookie/凭据。
+
+### 架构（2026-12-05 确认）
+
+- `App/` 是应用根，不再保留 `App/pzhutools` 中间层；入口唯一：`App/Main.py`。
+- `App/Core`：配置、网络、异常、工具；`Core/config` 是唯一配置来源。
+- `App/Accounts`：账号模块。保存 token/Cookie/账密，并包含获取它们的全部方式
+  （扫码、账密、浏览器登录、CLI），对外只暴露 `AccountManager`。
+- `App/Data`：学习通、教务、智行三个只读数据门面；只取数，不登录、不落凭据。
+- `App/Plugin`：稳定插件契约 + 四个内置插件（dashboard/feed/schedule/news）。
+- `Library/`：逆向实现库（chaoxing/jwci/pzhunews/zx），不运行、不持路由；
+  各库 `Src/Boot/*Boot.py` 是唯一跨模块入站面。
+- 依赖方向：`Plugin/Data → Accounts → Core`、`Plugin/Data → Library`；
+  插件之间不得互相 import，`App` 不作为跨模块导入目标。
+- 单账号、每数据源一套凭据；保持现有加密策略：Cookie/token 明文 JSON，
+  教务账密继续 DPAPI。
+- 现有 HTTP 路由路径与前端 URL 保持不变；新增 `GET /api/sources`、
+  `GET /api/plugins` 两个只读接口。
+- 运行数据与代码分离：凭据只落 vault，插件数据只落各自 `storage/`，均 gitignore。
+
+### 插件契约（已确认）
+
+- 插件目录至少含 `manifest.py`（`MANIFEST`）与 `plugin.py`（`create_plugin(ctx)`）。
+- `PLUGIN_API_VERSION` 控制兼容性；版本不匹配或 key 与目录名不一致时拒绝加载。
+- 上下文只暴露稳定面：配置、路径、Accounts、Data、`storage_dir`、logger。
+- 静态目录自动挂载；dashboard 占用 `/static` 以保持前端 URL 不变。
+- 故障隔离：任一阶段失败只标记该插件 `failed`，`/api/plugins` 可查错误。
+- 插件是同进程 Python 代码，**没有沙箱**；分享文档必须要求使用者先读源码。
+- 第三方插件只依赖 `Plugin.base` 公开面、`Core`、`Accounts`、`Data`；
+  使用 `Library` 必须在 `requires` 中声明。
 
 ### V1 功能范围
 
@@ -29,7 +60,14 @@
 - **校园公告与要闻**：抓取 `board.pzhu.cn` 公告栏与 `www.pzhu.cn` 攀大要闻 / 通知公告，
   本地归档、定时刷新、手动刷新。
 
-明确不属于 V1：成绩、空教室、浏览器转换工具箱、QQ/Agent 接入、企业微信。
+明确不属于 V1：成绩、空教室、浏览器转换工具箱、QQ/Agent 接入、企业微信 Web 登录页。
+
+### 文档（已确认）
+
+- `Docs/api/` 覆盖全部外源 API：学习通、教务、智行、校园站点；只写方法、URL、
+  参数、字段与错误语义，示例只用占位值。
+- 插件文档两份：HowTo（15 分钟上手 + 分享检查清单）、Reference（精确契约）。
+- 根 `AGENTS.md` 增加 PZHUtools 的对象系统小节，规则只约束本项目。
 
 ### 界面
 
@@ -46,15 +84,20 @@
 
 ## 已有实现事实
 
-- 运行入口 `App/pzhutools/Main.py`；默认子命令启动看板，`zx-login` 子命令扫码获取智行 token。
-- 三个冻结库：`Library/chaoxing`（学习通只读能力）、`Library/jwci`（教务解析/登录）、
-  `Library/pzhunews`（公开站点抓取），均不运行、不持 Web 路由。
-- Feed 数据层随 App 迁移：FeedStore（0.5s 写合并）、FeedEventLog、FeedSourceRegistry
-  （健康态持久化、指数退避）、FeedPoller（30s tick、claim 互斥）。
-- 课表回退链：智行实时 → 智行缓存 → 教务缓存；`source=jwci` 只读教务缓存。
+- 运行入口 `App/Main.py`；默认子命令启动看板，`zx-login` 子命令扫码获取智行 token。
+- 插件框架：发现/清单校验/依赖检查/实例化/注册/生命周期/故障隔离/禁用清单；
+  四个内置插件均 `loaded`；框架路由 `GET /api/plugins`。
+- Accounts：Vault（六类槽位，文件名兼容旧版）、CookieStore、DPAPI、SessionRegistry、
+  三个 provider、统一 Manager 与登录监听。
+- Data：三个只读门面与统一错误映射；`status()` 不发起网络请求。
+- 课表回退链：智行实时 → 智行缓存 → 教务缓存；`source=jwci` 只读教务缓存；
+  缓存由 schedule 插件 `storage/` 注入。
+- Feed：FeedStore（0.5s 写合并）、FeedEventLog、FeedSourceRegistry（健康态、
+  指数退避）、FeedPoller（30s tick、claim 互斥）；适配器经 Data 门面取数。
 - 公告归档：三频道 JSON、rank 守卫合并、partial 下轮重试、每频道 600 条截断。
-- 前端为原生 JS 单闭包合并（bootstrap.js 先加载 HTML 片段），无构建步骤。
-- 测试基线 174 项（2026-12-03）。
+- 前端为原生 JS 单闭包合并（bootstrap.js 先加载 HTML 片段），无构建步骤；
+  静态文件在 `App/Plugin/dashboard/static/`。
+- 测试基线 323 项（2026-12-05）。
 
 ## 尚未确认的候选方案
 
@@ -67,10 +110,13 @@
 - **智行 token 续期**：目前到期需重新运行 `python Main.py zx-login` 扫码；
   是否研究免扫码续期未确认（当前已知无公开续期接口）。
 - **前端切 Feed**：待办/消息页目前读专用接口；是否统一切换到 `/api/feed/items` 未确认。
-- **更多来源**：企业微信、QQ、成绩、空教室等是否纳入后续版本未确认。
+- **更多来源**：QQ、成绩、空教室等是否纳入后续版本未确认。
 - **教务周锚点自动化**：从教务页面或校历自动推断第 1 周周一，替代手动填写，未确认。
 - **公告推送**：新公告出现时是否提醒（桌面通知 / 邮件 / 其他渠道）未确认。
-- **多用户**：开源协作伙伴各自本地运行 vs 共用一台服务器，未确认。
+- **多用户与多账号**：开源协作伙伴各自本地运行 vs 共用一台服务器，未确认；
+  当前明确为单账号。
+- **插件市场/分发渠道**：目前分享方式是拷贝目录；是否做索引站或打包格式未确认。
+- **插件沙箱**：当前同进程无隔离；是否引入子进程/权限限制未确认。
 
 ## 未知事项
 
@@ -79,13 +125,17 @@
 - 智行 token 的实际有效期与失效模式（当前按「过期即重新扫码」处理）。
 - 用户实际网络环境是否需要代理；公告抓取失败时是否需要镜像方案。
 - 开源后的许可证与素材授权边界（项目代码 MIT；迁移代码来源为原项目/chaoxingtodo，均为用户自有项目）。
+- 其他学生的插件质量与安全习惯；只能靠文档与源码审阅约束，无法技术保证。
 
 ## 当前约束与风险
 
 - **敏感本地状态**：`chaoxing_cookies.json`、`jwci_cookies.json`、`jwci_credentials.bin`、
-  `zx_token.json`、`zx_cookies.json`、`jwci_browser_profile/` 只存本机 `Data/`，
-  已 gitignore，绝不提交、外传或写入文档。
+  `zx_token.json`、`zx_cookies.json`、`jwci_browser_profile/` 只存本机 vault
+  （默认 `App/Accounts/storage/vault/`），已 gitignore，绝不提交、外传或写入文档；
+  `Docs/api/` 示例只用占位值。
 - **无鉴权**：V1 只监听 127.0.0.1；公网暴露前必须补认证与访问控制。
+- **插件信任边界**：同进程、无沙箱；安装第三方插件等于信任其源码；
+  `/api/plugins` 只报告状态，不是安全认证。
 - **第三方接口风险**：学习通、教务、智行、公告站点均可能改版；失败时必须降级到
   缓存或旧归档，不阻塞其余功能。
 - **验证码**：教务登录依赖人工输入验证码，无法全自动。
@@ -100,3 +150,14 @@
 - 确认迁移方式：复制改造，原项目保留；登录态独立。
 - 确认使用范围：先本地、后开源协作、再考虑建站。
 - V1 落地后记录实现事实与候选需求（见上）。
+
+### 2026-12-05
+
+- 确认插件化目标：每个学生可自由开发并分享工具；插件为拷贝即装的独立目录，
+  自动发现、故障隔离、稳定 API 契约、无沙箱。
+- 确认 `App/` 为应用根，建立 Core/Accounts/Data/Plugin 四层；删除 `App/pzhutools`。
+- 确认账号模块职责：凭据存储 + 获取方式 + 统一 Manager；单账号；加密策略不变。
+- 确认数据源封装为 `App/Data` 只读门面；智行抽为 `Library/zx`。
+- 确认 `Docs/api/` 覆盖全部外源 API，示例只用占位值。
+- 确认运行数据与代码分离（vault + 插件 storage，均 gitignore）。
+- 完成重构并记录实现事实；测试 174 → 323。
