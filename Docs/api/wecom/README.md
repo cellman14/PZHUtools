@@ -1,19 +1,33 @@
 # 企业微信 → 智行校园（zx.pzhu.cn）接口逆向说明
 
 实现：`Library/zx/`；App 侧通过 `Src/Boot/ZxBoot.py` 入站，Accounts 的
-wecom provider 负责扫码，Data 的 wecom 门面负责读取。
+wecom provider 负责扫码与免扫码刷新，Data 的 wecom 门面负责读取。
 
 ## 链路概览
 
 智行校园的日历接口只认 `Authorization: Bearer <accessToken>`。
-token 不是账号密码换来的，而是**企业微信扫码 SSO** 登录学校站点后，
-页面 `localStorage.accessToken` 里的值。因此本项目：
+token 有两个签发点：**企业微信扫码 SSO** 登录（回调页隐藏域）与
+**门户 SSO 免扫码刷新**（有效 Cookie 换发新 token）。扫码链路为：
 
-1. 用 CDP（Chrome DevTools Protocol）启动本机 Chrome/Edge 的可见窗口；
-2. 打开企业微信 SSO 地址，由用户手机企业微信扫码；
-3. 回调进入 `zx.pzhu.cn` 后，读取浏览器 Cookie（`pzhu.cn` 域）与
-   `localStorage.accessToken`；
-4. 分别写入 `zx_cookies.json` 与 `zx_token.json`，并用接口验证。
+1. 用纯 HTTP 获取企业微信登录页里的 `web_key`，下载二维码 PNG，
+   在看板弹窗中展示（`POST /api/zx/qr/start`）；
+2. 前端每 2 秒轮询登录状态接口（`GET /api/zx/qr/poll?token=…`），
+   由用户手机企业微信扫码并确认；
+3. 状态成功后，用同一个 HTTP 会话携带 `code` 跟随回调，进入
+   `zx.pzhu.cn` 拿到 `pzhu.cn` 域 Cookie（含 `ASPXAUTH`）；
+4. 逐跳扫描回调链的响应 HTML：新登录后的 MyCalendar 页面有隐藏域
+   `<input id="accessToken" value="{...}">`，内嵌 token JSON（HTML 实体
+   转义），解析后用 `GetTeachingWeeks` 验证；
+5. 分别写入 `zx_cookies.json` 与 `zx_token.json`。
+
+**免扫码刷新（Cookie 未过期时）**：门户 SSO 允许用有效 `.ASPXAUTH`
+Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=<加密串>`
+返回 302 到 `//Login/SsoUrl?…&userInfo=<服务器填充>`，全新会话跟随即得到
+带新隐藏域 token 的 MyCalendar 页面，并滚动下发新 Cookie。加密串为页面
+`encryptString`：明文与固定密钥循环 XOR 后 base64url（去填充），明文模板与
+密钥见 `endpoints.md`。看板「免扫码刷新」按钮对应 `POST /api/zx/refresh`。
+
+命令行 `python Main.py zx-login` 保留为兜底（可见浏览器 + 手动扫码）。
 
 ## SSO 参数（学校公开的企业应用参数，非用户隐私）
 
@@ -32,12 +46,15 @@ token 不是账号密码换来的，而是**企业微信扫码 SSO** 登录学�
 
 ## 会话与存储
 
-- Cookie：域含 `pzhu.cn` 的浏览器 Cookie，存档为
-  `{"cookies": {...}, "cookie_details": [...], "saved_time": "ISO",
-  "source": "wecom_qr_login_browser"}`。
+- Cookie：域含 `pzhu.cn` 的 Cookie，存档为
+  `{"cookies": {...}, "cookie_details": [...], "saved_time": "ISO", "source": …}`；
+  `source` 为 `wecom_qr_login_web`（扫码）、`wecom_sso_refresh`（免扫码刷新
+  滚动写入）或 `wecom_qr_login_browser`（兜底 CLI）。
 - Token：`{"access_token": "<placeholder>", "saved_time": "ISO",
-  "source": "wecom_qr_login_browser", "note": "Authorization: Bearer <access_token>; cookie not required"}`。
-- 两个文件都是敏感本地状态；token 过期需重新扫码，当前没有免扫码续期。
+  "source": …, "note": "Authorization: Bearer <access_token>; cookie not required"}`。
+- token 有效期以隐藏域中的 `expires_in` 为准（实测 1209599 秒 ≈ 14 天）；
+  到期前可免扫码刷新（每次刷新同时滚动 Cookie），Cookie 也失效后才需重新扫码。
+- 两个文件都是敏感本地状态，只保存在本机 vault。
 
 ## 数据接口
 
@@ -85,7 +102,10 @@ token 不是账号密码换来的，而是**企业微信扫码 SSO** 登录学�
 
 ## 验证建议
 
-- 扫码：观察回调后的 URL 是否为 `/Schedule/Schedule/MyCalendar`，
-  以及 `localStorage` 中是否存在 `accessToken`。
+- 扫码：观察回调链每一跳的响应 HTML 是否包含隐藏域 `accessToken`，
+  再用 `GetTeachingWeeks` 验证。
+- 免扫码刷新：调用 `POST /api/zx/refresh`（或直接 `refresh_login`），
+  返回 `cookie_refreshed: true` 且 vault 两个文件 `saved_time` 更新。
 - token：`GET /api/Sch/GetTeachingWeeks?year=<当前年>` 返回 JSON 数组即有效。
-- 过期：手动改坏 token 后请求，应得到 401/403 而不是 HTML 登录页。
+- 过期：手动改坏 token 后请求，应得到 401/403 而不是 HTML 登录页；
+  改坏 Cookie 后刷新应得到 401（提示扫码更新）。

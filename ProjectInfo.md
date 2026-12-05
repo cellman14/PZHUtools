@@ -13,7 +13,7 @@
   - Module `Accounts`：账号模型、Vault/CookieStore/DPAPI、登录会话、三个 provider、Manager
   - Module `Data`：学习通/教务/智行只读门面与统一错误映射
   - Module `Plugin`：稳定插件契约（base）与四个内置插件 dashboard/feed/schedule/news
-  - `Main.py`：唯一入口（默认启动看板，`zx-login` 扫码换取智行 token）
+  - `Main.py`：唯一入口（默认启动看板；智行 token 走看板扫码/免扫码刷新，`zx-login` 兜底）
   - `App/ModuleInfo.md`：App 实际建立的实例摘要
 - `Library/chaoxing/` → LibraryModuleSpace / ModuleDirectory `chaoxing`（学习通库；迁移自 chaoxingtodo）
 - `Library/jwci/` → LibraryModuleSpace / ModuleDirectory `jwci`（教务库）
@@ -27,6 +27,11 @@
   与四个插件可用；旧 `App/pzhutools` 已删除；新增 `Library/zx` 与
   `Library/jwci/Src/Boot/JwciBoot.py`；`Library/chaoxing/paths.py` 与
   `Library/jwci/credentials.py` 已上收/迁出；323 tests OK。
+- 2026-12-06 智行校园改为看板扫码（`Library/zx/qr_login.py` 纯 HTTP 二维码与
+  扫码状态、回调写 Cookie；token 从回调链 HTML 提取）；336 tests OK。
+- 2026-12-06 智行免扫码刷新：门户 SSO（`RedirectWithUserInfo` → `SsoUrl`，
+  `encryptString` XOR+base64url）用有效 Cookie 换发 token 并滚动 Cookie；
+  新增 `refresh_login`、`POST /api/zx/refresh` 与前端「免扫码刷新」；341 tests OK。
 - 运行入口：`App/Main.py` → `Accounts.Manager` + `DataSources` → `Plugin.base.create_app`
   自动发现插件 → 本地看板 `127.0.0.1:8768`。
 - 维护文档：`Docs/Reference/CurrentStatus.md`（架构与接口）、
@@ -43,5 +48,5 @@
 ## 外部依赖（系统外事实）
 - `chaoxing.com`：学习通（登录态、待办、消息数据来源；不隶属本项目）
 - `jwci.pzhu.cn`：学校教务系统（理论/实验课表；验证码登录）
-- `zx.pzhu.cn`：智行校园（课表事件；Bearer token 经企业微信扫码换发）
+- `zx.pzhu.cn`：智行校园（课表事件；Bearer token 经企业微信扫码或门户 SSO 免扫码换发）
 - `board.pzhu.cn` / `www.pzhu.cn`：校园公告与要闻公开站点（无需登录，结构与访问策略由站方决定）
