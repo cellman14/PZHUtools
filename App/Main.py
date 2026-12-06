@@ -15,6 +15,7 @@ for _p in (_APP, _PROJECT, _PROJECT / "Library"):
 def _run_server() -> int:
     from Accounts.Manager import AccountManager
     from Accounts.storage.Vault import Vault
+    from Core.config import Paths
     from Core.config.ServerConfig import HOST, PORT
     from Data import DataSources
     from Plugin.base import create_app, get_manager
@@ -26,8 +27,7 @@ def _run_server() -> int:
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
     print(f"打开浏览器访问 http://{HOST}:{PORT}")
-    # 默认不自动开浏览器；自动开设置 PZHUTOOLS_OPEN_BROWSER=1
-    if os.environ.get("PZHUTOOLS_OPEN_BROWSER") == "1":
+    if Paths.is_frozen() or os.environ.get("PZHUTOOLS_OPEN_BROWSER") == "1":
         webbrowser.open(f"http://{HOST}:{PORT}/")
     try:
         app.run(host=HOST, port=PORT, debug=False, threaded=True)
