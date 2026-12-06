@@ -5,23 +5,28 @@
 
 ## 登录方式
 
-本项目不直接 POST 账号密码，而是：
+默认走纯 HTTP 表单登录（不打开浏览器），2026-12-06 实测：
 
-1. 用 Selenium 打开**可见**浏览器窗口，加载
-   `http://jwci.pzhu.cn/jsxsd/framework/xsMain.jsp`；
-2. 页面是登录表单时，可把本地 DPAPI 保存的账密填入
-   `#userAccount` / `#userPassword`，并调用页面自身的 `submitForm1()`
-   （缺失则点 `#btn-login`）；
-3. **验证码始终由用户人工输入**；二次验证/弹窗提示同样人工处理；
-4. 登录成功后页面出现课表导航标记，App 轮询检测并导出浏览器 Cookie。
+1. GET `http://jwci.pzhu.cn/jsxsd/framework/xsMain.jsp` 建立会话
+   （响应可能下发 `JSESSIONID`、`SERVERID`）。
+2. POST `/jsxsd/xk/LoginToXk`（`application/x-www-form-urlencoded`）：
+   `userAccount`、`userPassword`、`loginMethod=LoginToXk`、`encoded`。
+3. `encoded = encodeInp(账号) + "%%%" + encodeInp(密码)`；`encodeInp` 定义在
+   `/jsxsd/js/conwork.js`，ASCII 输入即标准 Base64。
+4. 判定「已登录」：页面不含 `userAccount`+`btn-login` 组合，且包含以下任一标记：
+   `NEW_XSD_PYGL_WDKB_XQLLKB`、`学期理论课表`、`实验课表查询`。
+5. 失败：HTTP 200 返回登录页，`id="showMsg"` 的文本即原因
+   （如「用户名或密码错误」）。
 
-判定「已登录」：页面不含 `userAccount`+`btn-login` 组合、标题不是「登录」，
-且包含以下任一标记：`NEW_XSD_PYGL_WDKB_XQLLKB`、`学期理论课表`、`实验课表查询`。
+当前登录页没有验证码控件（无 `RANDOMCODE` / `SafeCodeImg` 元素）。若站点改为
+强制验证码（页面出现上述元素或 `showMsg` 提示验证码），纯 HTTP 方式抛
+`JwciCaptchaRequired`，App 提示稍后重试；本项目不提供浏览器回退，也不模拟验证码，
+验证码持续开启时自动登录不可用。
 
 ## Cookie 语义
 
 - 导出形状：`{"cookies": {name: value}, "cookie_details": [...],
-  "saved_time": "ISO", "source": "dedicated_browser_login"}`。
+  "saved_time": "ISO", "source": "http_login"}`。
 - 请求时按 `{"cookies": {...}}` 读回；键值原样使用，不设域。
 - 失效判定：课表页面出现 `userAccount` 与 `btn-login`，或 HTTP 401/403。
 
@@ -60,11 +65,14 @@
 - 网络/HTTP 失败 → `JwciRequestError`；登录态问题 → `JwciAuthError`；
   解析失败 → `JwciParseError`。App 的 Data 门面把它们翻译成
   `UpstreamError`/`AuthRequired`。
+- 登录被拒 → `JwciLoginRejected`（App → `AuthRequired`）；
+  要求验证码 → `JwciCaptchaRequired`（App → `ConfigError`，登录无法继续）。
 - 学期写错通常得到空课表，而不是报错；界面应提示核对学期。
 - 周锚点（第 1 周周一）不在本库计算，由课表插件按用户输入保存。
 
 ## 验证建议
 
-- 登录：DevTools 观察 `xsMain.jsp` 表单字段与提交后的跳转。
+- 登录：GET 登录页后直接 POST 表单，核对 `encoded` 是否为
+  `base64(账号)%%%base64(密码)`；换错误密码确认 `showMsg` 文本。
 - 课表：登录后手动 POST 两个端点，核对表格结构；换学期验证 `xnxq01id`。
 - 失效：删除 `JSESSIONID` 后请求课表，确认出现登录表单标记。

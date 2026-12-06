@@ -9,9 +9,8 @@ from collections.abc import Callable
 class SessionRegistry:
     """线程安全的有期会话表。
 
-    典型上下文：学习通扫码（requests.Session + uuid/enc）、教务 Selenium driver。
-    ``closer`` 负责释放资源（关闭 driver、丢弃会话）；异常一律吞掉，
-    过期清理不能让 HTTP 请求失败。
+    典型上下文：学习通扫码（requests.Session + uuid/enc）、智行扫码 context。
+    ``closer`` 负责释放资源；异常一律吞掉，过期清理不能让 HTTP 请求失败。
     """
 
     def __init__(

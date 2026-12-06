@@ -134,9 +134,9 @@ def build_blueprint(plugin) -> Blueprint:
         return json_response(result)
 
     # ── 教务登录 ─────────────────────────────────────────────────
-    @bp.post("/api/jwci/login/start")
-    def api_jwci_login_start():
-        """打开教务登录浏览器；有本地凭据时自动填表，验证码留给用户。"""
+    @bp.post("/api/jwci/login/http")
+    def api_jwci_login_http():
+        """账号密码纯 HTTP 登录；不打开浏览器，成功即写入 Cookie。"""
         body = request.get_json(silent=True)
         body = body if isinstance(body, dict) else {}
         username = str(body.get("username") or "").strip()
@@ -145,28 +145,14 @@ def build_blueprint(plugin) -> Blueprint:
             return json_response({"ok": False, "error": "账号和密码必须同时填写"}), 400
         try:
             result = accounts.start(
-                "academic", "browser", username=username, password=password
+                "academic", "http", username=username, password=password
             )
+        except AuthRequired as exc:
+            return json_response({"ok": False, "error": str(exc)}), 401
         except ConfigError as exc:
             return json_response({"ok": False, "error": str(exc)}), 400
         except AppError as exc:
             return json_response({"ok": False, "error": str(exc)}), 502
-        return json_response(result)
-
-    @bp.get("/api/jwci/login/poll")
-    def api_jwci_login_poll():
-        """检查登录窗口；成功进入教务后保存 Cookie。"""
-        token = request.args.get("token", "").strip()
-        if not token:
-            return json_response({"ok": False, "error": "缺少 token"}), 400
-        try:
-            result = accounts.poll("academic", token)
-        except ConfigError as exc:
-            return json_response({"ok": False, "error": str(exc)}), 400
-        except AppError as exc:
-            return json_response({"ok": False, "error": str(exc)}), 502
-        if result.get("expired"):
-            return json_response(result), 400
         return json_response(result)
 
     @bp.delete("/api/jwci/credentials")

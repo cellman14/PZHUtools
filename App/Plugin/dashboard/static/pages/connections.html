@@ -24,12 +24,16 @@
         <span class="connection-status pending" id="manager-jwci-status">检查中</span>
       </div>
       <h2>教务系统</h2>
-      <p>jwci.pzhu.cn 课表缓存。点开登录窗口后手动完成登录（可保存账密自动填表，验证码需手输），Cookie 只保存在本机。</p>
+      <p>jwci.pzhu.cn 课表缓存。填写学号与密码即可登录，Cookie 只保存在本机；教务系统启用验证码时无法自动登录。</p>
       <div class="manager-actions">
-        <button class="outline-button" type="button" id="jwci-login">打开登录窗口</button>
         <button class="outline-button" type="button" id="jwci-credentials-delete" hidden>删除已存账密</button>
       </div>
       <p class="manager-status" id="jwci-login-status" role="status"></p>
+      <div class="manager-form">
+        <label class="semester-field" for="jwci-account"><span>教务账号</span><input id="jwci-account" type="text" placeholder="学号" autocomplete="username" /></label>
+        <label class="semester-field" for="jwci-password"><span>教务密码</span><input id="jwci-password" type="password" placeholder="密码" autocomplete="current-password" /></label>
+        <button class="primary-button" type="button" id="jwci-http-login">登录</button>
+      </div>
       <div class="manager-form">
         <label class="semester-field" for="jwci-semester"><span>学期</span><input id="jwci-semester" type="text" placeholder="2025-2026-1" inputmode="text" /></label>
         <label class="semester-field" for="jwci-week1"><span>开学第一周周一</span><input id="jwci-week1" type="date" /></label>

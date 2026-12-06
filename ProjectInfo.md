@@ -20,6 +20,7 @@
 - `Library/pzhunews/` → LibraryModuleSpace / ModuleDirectory `pzhunews`（校园公告/要闻库）
 - `Library/zx/` → LibraryModuleSpace / ModuleDirectory `zx`（智行校园课表与登录库）
 - `Docs/` → PZHUtoolsDocsDirectory（Tutorial/HowTo/Reference/Explanation/api）
+- `Tests/` → 项目测试目录（unittest；Core/Accounts/Data/Plugin/Web）
 - `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
 
 ## 当前实现状态
@@ -32,6 +33,10 @@
 - 2026-12-06 智行免扫码刷新：门户 SSO（`RedirectWithUserInfo` → `SsoUrl`，
   `encryptString` XOR+base64url）用有效 Cookie 换发 token 并滚动 Cookie；
   新增 `refresh_login`、`POST /api/zx/refresh` 与前端「免扫码刷新」；341 tests OK。
+- 2026-12-06 测试目录从 `App/Test/` 移至项目根 `Tests/`，与源码分离；339 tests OK。
+- 2026-12-06 教务登录纯 HTTP 化并移除 Selenium 回退：删除 `Library/jwci/browser_login.py`、
+  `jwci_browser_profile` 槽位与 `/api/jwci/login/start|poll` 路由，provider 只保留
+  `http`，`requirements.txt` 移除 selenium；348 tests OK。
 - 运行入口：`App/Main.py` → `Accounts.Manager` + `DataSources` → `Plugin.base.create_app`
   自动发现插件 → 本地看板 `127.0.0.1:8768`。
 - 维护文档：`Docs/Reference/CurrentStatus.md`（架构与接口）、
@@ -40,13 +45,13 @@
   `Docs/HowTo/编写与分享插件.md`（插件开发）、`Docs/Explanation/迁移与回退取舍.md`（取舍）。
 
 ## 运行数据
-- 凭据：`App/Accounts/storage/vault/`（Cookie、token、DPAPI 密文、浏览器 profile）。
+- 凭据：`App/Accounts/storage/vault/`（Cookie、token、DPAPI 密文）。
 - 插件数据：`App/Plugin/<key>/storage/`（Feed 分片/事件、公告归档、课表缓存，可重建）。
 - 二者均 gitignore；设置 `PZHUTOOLS_DATA_DIR` 后统一落到 `$DIR/vault/` 与
   `$DIR/plugins/<key>/`。
 
 ## 外部依赖（系统外事实）
 - `chaoxing.com`：学习通（登录态、待办、消息数据来源；不隶属本项目）
-- `jwci.pzhu.cn`：学校教务系统（理论/实验课表；验证码登录）
+- `jwci.pzhu.cn`：学校教务系统（理论/实验课表；账号密码纯 HTTP 登录，不依赖浏览器）
 - `zx.pzhu.cn`：智行校园（课表事件；Bearer token 经企业微信扫码或门户 SSO 免扫码换发）
 - `board.pzhu.cn` / `www.pzhu.cn`：校园公告与要闻公开站点（无需登录，结构与访问策略由站方决定）

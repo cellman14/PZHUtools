@@ -9,7 +9,7 @@
 | 数据源 | 站点 | 认证方式 | 目录 |
 |---|---|---|---|
 | 学习通（超星） | `passport2.chaoxing.com`、`mooc1*.chaoxing.com`、`notice.chaoxing.com` | Cookie（扫码 / 账密） | [`xuexitong/`](xuexitong/README.md) |
-| 教务系统 | `jwci.pzhu.cn` | Cookie（Selenium 可见浏览器 + 人工验证码） | [`academic/`](academic/README.md) |
+| 教务系统 | `jwci.pzhu.cn` | Cookie（账号密码纯 HTTP 登录） | [`academic/`](academic/README.md) |
 | 企业微信 / 智行校园 | `login.work.weixin.qq.com`、`zx.pzhu.cn` | 企业微信扫码 → pzhu Cookie + Bearer token | [`wecom/`](wecom/README.md) |
 | 校园公告与要闻 | `board.pzhu.cn`、`www.pzhu.cn` | 无需登录（公开页面） | [`campus/`](campus/README.md) |
 
@@ -36,7 +36,7 @@
 
 - 所有真实凭据只存本机 vault（`App/Accounts/storage/vault/`）或插件 storage，
   已 gitignore；本文全部示例均为占位值。
-- 插件/文档分享时同样适用：不要附带自己的 Cookie、token、浏览器 profile。
+- 插件/文档分享时同样适用：不要附带自己的 Cookie、token。
 
 ## 相关实现位置
 

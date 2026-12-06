@@ -14,7 +14,7 @@ PZHUtools 应用根：本地 Flask 看板、账号与数据门面、插件框架
   `utils/`（`AtomicWrite`、`Json`、`WallClock`）。
 - Module `Accounts`：`models/`（`Account`、`CredentialSlot`/`CredentialState`）、
   `storage/`（`Vault`、`CookieStore`、`Dpapi`、`DpapiStore`）、
-  `session/`（`SessionRegistry`）、`providers/`（学习通扫码/账密、教务浏览器、
+  `session/`（`SessionRegistry`）、`providers/`（学习通扫码/账密、教务账密、
   智行）、`Manager.py`（对外的 `AccountManager`）。
 - Module `Data`：`base/`（`SourceFacade`、错误映射）、三个只读门面
   `XuexitongSource`/`AcademicSource`/`WecomSource`、装配容器 `DataSources`。
@@ -22,8 +22,8 @@ PZHUtools 应用根：本地 Flask 看板、账号与数据门面、插件框架
   `PluginContext`、`Plugin`、`PluginManager`、`create_app`）；内置插件
   `dashboard`（页面/时间/连接管理/登录入口）、`feed`（学习通待办与消息）、
   `schedule`（智行 + 教务课表回退链）、`news`（校园公告归档与刷新）。
-- Module `Test`：unittest 套件 341 项（Core/Accounts/Data/Plugin/Web），
-  `support.AppTestBase` 提供每用例独立的临时运行数据目录。
+- 测试不在 App 内：unittest 套件位于项目根 `Tests/`（Core/Accounts/Data/Plugin/Web），
+  `Tests/support.py` 的 `AppTestBase` 提供每用例独立的临时运行数据目录。
 
 ## 运行数据
 

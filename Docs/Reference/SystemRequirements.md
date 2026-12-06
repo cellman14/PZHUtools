@@ -8,9 +8,9 @@
 
 - 当前阶段：V1 本地可用，插件化架构落地；准备开源协作；建站部署未开始
 - 首次建立：2026-12-03
-- 最后更新：2026-12-05
+- 最后更新：2026-12-06
 - 实现状态：Python 3.12 + Flask 本地看板，监听 `127.0.0.1:8768`；学习通待办与消息、
-  课表聚合（智行 + 教务）、校园公告与要闻三类功能已插件化；323 tests OK。
+  课表聚合（智行 + 教务）、校园公告与要闻三类功能已插件化；348 tests OK。
 
 ## 已确认需求
 
@@ -27,7 +27,7 @@
 - `App/` 是应用根，不再保留 `App/pzhutools` 中间层；入口唯一：`App/Main.py`。
 - `App/Core`：配置、网络、异常、工具；`Core/config` 是唯一配置来源。
 - `App/Accounts`：账号模块。保存 token/Cookie/账密，并包含获取它们的全部方式
-  （扫码、账密、浏览器登录、CLI），对外只暴露 `AccountManager`。
+  （扫码、账密），对外只暴露 `AccountManager`。
 - `App/Data`：学习通、教务、智行三个只读数据门面；只取数，不登录、不落凭据。
 - `App/Plugin`：稳定插件契约 + 四个内置插件（dashboard/feed/schedule/news）。
 - `Library/`：逆向实现库（chaoxing/jwci/pzhunews/zx），不运行、不持路由；
@@ -88,7 +88,7 @@
   获取、「免扫码刷新」滚动续期。
 - 插件框架：发现/清单校验/依赖检查/实例化/注册/生命周期/故障隔离/禁用清单；
   四个内置插件均 `loaded`；框架路由 `GET /api/plugins`。
-- Accounts：Vault（六类槽位，文件名兼容旧版）、CookieStore、DPAPI、SessionRegistry、
+- Accounts：Vault（五类槽位，文件名兼容旧版）、CookieStore、DPAPI、SessionRegistry、
   三个 provider、统一 Manager 与登录监听。
 - Data：三个只读门面与统一错误映射；`status()` 不发起网络请求。
 - 课表回退链：智行实时 → 智行缓存 → 教务缓存；`source=jwci` 只读教务缓存；
@@ -102,7 +102,7 @@
   HTML 提取 token。
 - 智行免扫码刷新：Cookie 未过期时经门户 SSO（`RedirectWithUserInfo` →
   `SsoUrl`，`encryptString` XOR+base64url）换发 token 并滚动 Cookie。
-- 测试基线 341 项（2026-12-06）。
+- 测试基线 348 项（2026-12-06）。
 
 ## 尚未确认的候选方案
 
@@ -126,7 +126,7 @@
 ## 未知事项
 
 - 学校各站点（jwci/zx/board/www）的接口稳定性与改版节奏；均无官方稳定 API 承诺。
-- 教务系统是否存在验证码之外的二次认证（当前实测为账号 + 密码 + 验证码）。
+- 教务系统登录的验证码/二次认证触发条件（2026-12-06 实测登录页无验证码，账密直接可登）。
 - 智行 token 的实际有效期与失效模式（当前按「过期即重新扫码」处理）。
 - 用户实际网络环境是否需要代理；公告抓取失败时是否需要镜像方案。
 - 开源后的许可证与素材授权边界（项目代码 MIT；迁移代码来源为原项目/chaoxingtodo，均为用户自有项目）。
@@ -135,7 +135,7 @@
 ## 当前约束与风险
 
 - **敏感本地状态**：`chaoxing_cookies.json`、`jwci_cookies.json`、`jwci_credentials.bin`、
-  `zx_token.json`、`zx_cookies.json`、`jwci_browser_profile/` 只存本机 vault
+  `zx_token.json`、`zx_cookies.json` 只存本机 vault
   （默认 `App/Accounts/storage/vault/`），已 gitignore，绝不提交、外传或写入文档；
   `Docs/api/` 示例只用占位值。
 - **无鉴权**：V1 只监听 127.0.0.1；公网暴露前必须补认证与访问控制。
@@ -143,7 +143,8 @@
   `/api/plugins` 只报告状态，不是安全认证。
 - **第三方接口风险**：学习通、教务、智行、公告站点均可能改版；失败时必须降级到
   缓存或旧归档，不阻塞其余功能。
-- **验证码**：教务登录依赖人工输入验证码，无法全自动。
+- **教务登录**：纯 HTTP 账密登录，不需要浏览器；站点强制验证码时登录报错、
+  提示稍后重试，不提供浏览器回退。
 - **写操作边界**：学习通只读（不发消息、不标已读）；教务只读课表（不选课）；
   公告只读抓取。
 

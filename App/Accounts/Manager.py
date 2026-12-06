@@ -25,7 +25,7 @@ def login_completed(result: dict) -> bool:
     """start/poll 的返回值是否意味「登录态已写入」。
 
     扫码 start 只拿到 token/qr_png，poll 的 ``done`` 才是完成；
-    密码登录与浏览器登录直接返回 ``{"ok": True}``。失败与
+    密码登录直接返回 ``{"ok": True}``。失败与
     过期/取消（``ok`` False）一律不算。
     """
     if not isinstance(result, dict) or not result.get("ok"):

@@ -45,9 +45,9 @@ App/                 应用根（唯一入口 Main.py）
 ├── Core/            配置、网络、异常、工具（不含业务）
 ├── Accounts/        账号：凭据存储（vault）、登录方式、交互会话
 ├── Data/            学习通 / 教务 / 智行只读数据门面
-├── Plugin/          插件框架 + dashboard / feed / schedule / news
-└── Test/            unittest 套件（323 项）
+└── Plugin/          插件框架 + dashboard / feed / schedule / news
 Library/             逆向实现（chaoxing / jwci / pzhunews / zx），不运行、不持路由
+Tests/               unittest 套件（348 项）
 Docs/                api（外源接口逆向文档）、HowTo、Reference、Explanation
 ```
 

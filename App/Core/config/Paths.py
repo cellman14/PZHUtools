@@ -59,7 +59,7 @@ def _data_override() -> Path | None:
 
 
 def vault_dir() -> Path:
-    """凭据目录：Cookie、token、DPAPI 密文与浏览器 profile。"""
+    """凭据目录：Cookie、token 与 DPAPI 密文。"""
     if is_frozen():
         return app_root() / "vault"
     override = _data_override()

@@ -198,18 +198,7 @@ function loadFeedSources() {
   if (refresh) refresh.addEventListener("click", loadFeedSources);
 }());
 
-/* ── 教务系统：状态、登录窗口轮询与课表同步 ───────────────────────── */
-var jwciLoginToken = null;
-var jwciLoginTimer = null;
-
-function stopJwciPoll() {
-  if (jwciLoginTimer !== null) {
-    window.clearInterval(jwciLoginTimer);
-    jwciLoginTimer = null;
-  }
-  jwciLoginToken = null;
-}
-
+/* ── 教务系统：状态、登录与课表同步 ───────────────────────────────── */
 function loadJwciStatus() {
   fetch(apiUrl("/api/jwci/status"), { headers: { Accept: "application/json" } })
     .then(parseJsonOrThrow)
@@ -256,50 +245,34 @@ function loadJwciStatus() {
     });
 }
 
-function pollJwciLogin() {
-  if (!jwciLoginToken) return;
+function httpJwciLogin() {
   var status = $("jwci-login-status");
-  fetch(apiUrl("/api/jwci/login/poll?token=" + encodeURIComponent(jwciLoginToken)), { headers: { Accept: "application/json" } })
-    .then(parseJsonOrThrow)
-    .then(function (data) {
-      if (data.done) {
-        stopJwciPoll();
-        if (status) status.textContent = data.message || "教务登录成功，Cookie 已保存。";
-        showToast("教务登录成功");
-        loadJwciStatus();
-        loadSchedule(false);
-        return;
-      }
-      if (data.expired || !data.ok) {
-        stopJwciPoll();
-        if (status) status.textContent = data.message || data.error || "教务登录窗口已结束";
-        loadJwciStatus();
-        return;
-      }
-      if (data.message && status) status.textContent = data.message;
-    })
-    .catch(function (error) {
-      stopJwciPoll();
-      if (status) status.textContent = "读取登录状态失败：" + error.message;
-    });
-}
-
-function startJwciLogin() {
-  var status = $("jwci-login-status");
-  var btn = $("jwci-login");
+  var btn = $("jwci-http-login");
+  var account = $("jwci-account");
+  var password = $("jwci-password");
+  var username = account ? account.value.trim() : "";
+  var secret = password ? password.value : "";
+  if ((username && !secret) || (!username && secret)) {
+    if (status) status.textContent = "账号和密码必须同时填写";
+    return;
+  }
   if (btn) btn.disabled = true;
-  if (status) status.textContent = "正在打开教务登录窗口…";
-  stopJwciPoll();
-  fetch(apiUrl("/api/jwci/login/start"), { method: "POST", headers: { Accept: "application/json" } })
+  if (status) status.textContent = "正在登录教务系统…";
+  fetch(apiUrl("/api/jwci/login/http"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ username: username, password: secret })
+  })
     .then(parseJsonOrThrow)
     .then(function (data) {
-      if (!data.ok) { if (status) status.textContent = data.error || "打开登录窗口失败"; return; }
-      if (status) status.textContent = data.message || "请在教务登录窗口中完成登录。";
-      jwciLoginToken = data.token;
-      jwciLoginTimer = window.setInterval(pollJwciLogin, 2000);
-      pollJwciLogin();
+      if (!data.ok) { if (status) status.textContent = data.error || "教务登录失败"; loadJwciStatus(); return; }
+      if (password) password.value = "";
+      if (status) status.textContent = data.message || "教务登录成功，Cookie 已保存。";
+      showToast("教务登录成功");
+      loadJwciStatus();
+      loadSchedule(false);
     })
-    .catch(function (error) { if (status) status.textContent = "请求失败：" + error.message; })
+    .catch(function (error) { if (status) status.textContent = "登录失败：" + error.message; })
     .finally(function () { if (btn) btn.disabled = false; });
 }
 
@@ -344,8 +317,8 @@ function deleteJwciCredentials() {
 }
 
 (function bindJwciActions() {
-  var login = $("jwci-login");
-  if (login) login.addEventListener("click", startJwciLogin);
+  var httpLogin = $("jwci-http-login");
+  if (httpLogin) httpLogin.addEventListener("click", httpJwciLogin);
   var sync = $("jwci-sync");
   if (sync) sync.addEventListener("click", syncJwciSchedule);
   var del = $("jwci-credentials-delete");

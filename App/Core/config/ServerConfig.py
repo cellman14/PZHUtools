@@ -17,7 +17,6 @@ FEED_FLUSH_INTERVAL = 0.5
 TODO_POLL_SEC = 3600
 INBOX_POLL_SEC = 1800
 
-JWCI_LOGIN_TTL = 900.0
 JWCI_CACHE_FILE_NAME = "jwci_schedule_cache.json"
 ZX_CACHE_FILE_NAME = "zx_schedule_cache.json"
 

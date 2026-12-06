@@ -1,4 +1,4 @@
-"""路由快照：旧 21 条（含 /static）全部保留，新增 /api/sources 与 /api/plugins。"""
+"""路由快照：旧 19 条（含 /static）全部保留，新增 /api/sources 与 /api/plugins。"""
 from __future__ import annotations
 
 import os

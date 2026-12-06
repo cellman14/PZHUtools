@@ -116,7 +116,7 @@ class Plugin:
 |---|---|
 | `status()` / `source_status(source)` | 各源登录状态 |
 | `credential_state(source, kind)` | 凭据是否存在、保存时间、方式 |
-| `start(source, method, **params)` | 发起登录（扫码/密码/浏览器） |
+| `start(source, method, **params)` | 发起登录（扫码/账密） |
 | `poll(source, token)` | 轮询扫码会话 |
 | `logout(source)` | 清除登录态 |
 | `delete_credential(source, kind)` | 删除指定凭据 |

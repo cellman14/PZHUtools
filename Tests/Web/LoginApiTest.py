@@ -1,6 +1,6 @@
 """登录与扫码 API：401 引导、账密/扫码成功写 cookie、失效/取消分支、跨站防护。
 
-网络与浏览器调用全部打桩；Cookie 写入临时 vault，不碰真实运行数据。
+网络调用全部打桩；Cookie 写入临时 vault，不碰真实运行数据。
 """
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ class LoginApiTest(AppTestBase):
     def setUp(self):
         super().setUp()
         self.xuexitong = self.accounts.provider("xuexitong")
-        self.academic = self.accounts.provider("academic")
 
     # ── 未登录引导 ──────────────────────────────────────────────
     def test_pending_without_cookies_returns_401_guide(self):

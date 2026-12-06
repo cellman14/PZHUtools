@@ -32,7 +32,7 @@ class JwciLoginRejected(JwciHttpLoginError):
 
 
 class JwciCaptchaRequired(JwciHttpLoginError):
-    """The server demands a captcha; use the visible-browser login instead."""
+    """The server demands a captcha; automatic login cannot continue."""
 
 
 def encode_field(value: str) -> str:

@@ -1,7 +1,6 @@
 """凭据存储目录：槽位 → 文件路径，原子读写与删除。"""
 from __future__ import annotations
 
-import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from Core.config import Paths
 from Core.utils.AtomicWrite import atomic_write_bytes
 from Core.utils.Json import read_json, write_json
 
-_DEFAULT_METHODS = {"password": "dpapi", "profile": "browser"}
+_DEFAULT_METHODS = {"password": "dpapi"}
 
 
 class Vault:
@@ -28,18 +27,13 @@ class Vault:
         return self._root / slot.filename
 
     def exists(self, slot: CredentialSlot) -> bool:
-        path = self.slot_path(slot)
-        return path.is_dir() if slot.is_dir else path.is_file()
+        return self.slot_path(slot).is_file()
 
     def read_payload(self, slot: CredentialSlot) -> dict | None:
-        if slot.is_dir:
-            return None
         payload = read_json(self.slot_path(slot))
         return payload if isinstance(payload, dict) else None
 
     def write_payload(self, slot: CredentialSlot, payload: dict) -> None:
-        if slot.is_dir:
-            raise ValueError(f"{slot.source}/{slot.kind} 是目录槽位，不能写 JSON")
         write_json(self.slot_path(slot), payload)
 
     def read_bytes(self, slot: CredentialSlot) -> bytes | None:
@@ -49,17 +43,11 @@ class Vault:
             return None
 
     def write_bytes(self, slot: CredentialSlot, data: bytes) -> None:
-        if slot.is_dir:
-            raise ValueError(f"{slot.source}/{slot.kind} 是目录槽位，不能写字节")
         atomic_write_bytes(self.slot_path(slot), data)
 
     def delete(self, slot: CredentialSlot) -> None:
-        path = self.slot_path(slot)
-        if slot.is_dir:
-            shutil.rmtree(path, ignore_errors=True)
-            return
         try:
-            path.unlink()
+            self.slot_path(slot).unlink()
         except FileNotFoundError:
             return
 

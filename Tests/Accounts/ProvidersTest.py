@@ -1,4 +1,4 @@
-"""provider：扫码/账密/浏览器登录流程与凭据落盘（网络与浏览器全部打桩）。"""
+"""provider：扫码/账密登录流程与凭据落盘（网络调用全部打桩）。"""
 from __future__ import annotations
 
 import sys

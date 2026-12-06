@@ -1,7 +1,7 @@
 # 攀大工具箱当前项目状态
 
-> 更新：2026-12-06（智行校园改为看板扫码：纯 HTTP 二维码/状态/回调，
-> token 走回调链 HTML 提取；336 tests OK）。
+> 更新：2026-12-06（教务登录纯 HTTP 化，移除 Selenium 回退与 selenium 依赖；
+> 348 tests OK）。
 > 本文是维护入口：架构、目录职责、接口、数据文件与测试状态都在这里；
 > 需求事实见 `SystemRequirements.md`，操作步骤见 `Docs/HowTo/运行与登录.md`，
 > 插件契约见 `Docs/Reference/PluginAPI.md`，取舍原因见 `Docs/Explanation/迁移与回退取舍.md`。
@@ -41,14 +41,14 @@ Feed 写合并与 NewsStore 写各自持锁。
 | `App/Core/utils/` | `AtomicWrite`、`Json`、`WallClock` | 业务状态 |
 | `App/Accounts/models/` | `Account`、`CredentialSlot`、`CredentialState`、槽位表 | IO |
 | `App/Accounts/storage/` | `Vault`、`CookieStore`、`Dpapi`、`DpapiStore` | 登录流程 |
-| `App/Accounts/session/` | `SessionRegistry`（扫码/浏览器会话 TTL 与互斥） | 凭据持久化 |
-| `App/Accounts/providers/` | 学习通（qr/password）、教务（browser）、智行（qr 看板扫码 + 免扫码刷新，CLI 兜底） | Flask/路由 |
+| `App/Accounts/session/` | `SessionRegistry`（扫码会话 TTL 与互斥） | 凭据持久化 |
+| `App/Accounts/providers/` | 学习通（qr/password）、教务（纯 HTTP 账密登录）、智行（qr 看板扫码 + 免扫码刷新） | Flask/路由 |
 | `App/Accounts/Manager.py` | 对外唯一入口：status/start/poll/logout/credential_state 等 | Data/Plugin 导入 |
 | `App/Data/base/` | `SourceFacade` 协议、Library 异常到 Core 异常的映射 | 登录、写凭据 |
 | `App/Data/{xuexitong,academic,wecom}/` | 三个只读门面 | 缓存落盘、Flask |
 | `App/Plugin/base/` | 插件契约：版本、清单、上下文、加载器、Flask 工厂 | 任何具体业务 |
 | `App/Plugin/<key>/` | 插件实现（dashboard/feed/schedule/news）与 `storage/` | 跨插件导入 |
-| `App/Test/` | unittest 套件 336 项（Core/Accounts/Data/Plugin/Web） | — |
+| `Tests/` | unittest 套件 348 项（Core/Accounts/Data/Plugin/Web） | — |
 | `Library/chaoxing|jwci|pzhunews|zx/` | 逆向解析与登录实现，不运行、不持路由 | App 路径常量 |
 | `App/Plugin/dashboard/static/` | index.html + components/pages/scripts/styles | 构建产物 |
 | `Docs/api/` | 全部外源接口逆向文档 | 真实凭据 |
@@ -86,18 +86,16 @@ Feed 写合并与 NewsStore 写各自持锁。
   | `xuexitong` | `cookies` | `chaoxing_cookies.json` |
   | `academic` | `cookies` | `jwci_cookies.json` |
   | `academic` | `password` | `jwci_credentials.bin`（DPAPI） |
-  | `academic` | `profile` | `jwci_browser_profile/` |
   | `wecom` | `token` | `zx_token.json` |
   | `wecom` | `cookies` | `zx_cookies.json` |
 
 - `Vault`：槽位 → 路径、原子读写、存在性/保存时间/方式；`CookieStore` 读写
   `{"cookies": {...}}`；`Dpapi`/`DpapiStore` 仅在 Windows 可用，密文格式与旧版一致。
-- `SessionRegistry`：交互式登录会话（学习通扫码 uuid/enc、智行扫码 context、
-  教务 Selenium driver）的 TTL（扫码 300 秒、教务 900 秒）、互斥与 `atexit` 关闭。
-- Providers：学习通 `qr`/`password`；教务 `browser`（可见窗口，验证码人工）；
-  智行 `qr`（纯 HTTP 二维码/状态/回调 + HTML 提取 token）。登录成功
-  统一经 `AccountManager._notify_login` 通知订阅者（feed 插件据此立即拉取，
-  避免跨插件依赖）。
+- `SessionRegistry`：交互式登录会话（学习通扫码 uuid/enc、智行扫码 context）
+  的 TTL（300 秒）、互斥与 `atexit` 关闭。
+- Providers：学习通 `qr`/`password`；教务 `http`（纯 HTTP 账密登录）；智行 `qr`
+  （纯 HTTP 二维码/状态/回调 + HTML 提取 token）。登录成功统一经
+  `AccountManager._notify_login` 通知订阅者（feed 插件据此立即拉取，避免跨插件依赖）。
 - `AccountManager` 对外：`status/source_status/start/poll/refresh/logout/credential_state/
   delete_credential/close`，以及登录监听器；不暴露 Vault 路径。
 
@@ -171,13 +169,13 @@ Feed 写合并与 NewsStore 写各自持锁。
 | 学习通登录 | `POST /api/login/password`、`POST /api/qr/start`、`GET /api/qr/poll` |
 | Feed | `GET /api/feed/sources`、`GET /api/feed/items`、`GET /api/feed/events`、`POST /api/feed/sources/<source_key>/pull`、`GET /api/pending`、`GET /api/messages` |
 | 课表 | `GET /api/schedule?source=&refresh=` |
-| 教务 | `GET /api/jwci/status`、`POST /api/jwci/login/start`、`GET /api/jwci/login/poll`、`DELETE /api/jwci/credentials`、`POST /api/jwci/sync` |
+| 教务 | `GET /api/jwci/status`、`POST /api/jwci/login/http`、`DELETE /api/jwci/credentials`、`POST /api/jwci/sync` |
 | 公告 | `GET /api/news/sources`、`GET /api/news?channel=&limit=`、`POST /api/news/refresh` |
 
 - 约定：错误一律 JSON `{ok:false,error}`；`/api/schedule` 对非法 source 返回 400。
 - `/api/*` 有本机 Origin 校验（跨站 403）；未知 API 返回带提示的 JSON 404。
-- 路由快照测试钉死旧 21 条（含 `/` 与 `/static/<path:filename>`）与新增
-  `/api/sources`、`/api/plugins`。
+- 路由快照测试钉死旧 19 条（含 `/` 与 `/static/<path:filename>`）与后续新增
+  路由（sources/plugins/zx/jwci http 等）。
 
 ## 10. 配置与运行数据
 
@@ -185,7 +183,7 @@ Feed 写合并与 NewsStore 写各自持锁。
 |---|---|
 | `App/Core/config/ServerConfig.py` | 端口、Cookie 文件名、轮询间隔、缓存文件名、公告刷新间隔 |
 | `App/Core/config/Plugins.py` | `DISABLED_PLUGINS` 禁用清单 |
-| `vault/`（默认 `App/Accounts/storage/vault/`） | 六类凭据（见第 4 节），敏感，gitignore |
+| `vault/`（默认 `App/Accounts/storage/vault/`） | 五类凭据（见第 4 节），敏感，gitignore |
 | `feed/storage/` | Feed 分片、`events_<月>.json`、`sources_state.json`、可选 `sources_config.json` |
 | `news/storage/` | `board.json`、`pdyw.json`、`tzgg.json` 归档与健康态 |
 | `schedule/storage/` | `zx_schedule_cache.json`、`jwci_schedule_cache.json` |
@@ -197,11 +195,11 @@ Feed 写合并与 NewsStore 写各自持锁。
 ## 11. 测试状态
 
 ```bat
-cd /d F:\Project\chongyu\Project\PZHUtools\App
-python -m unittest discover -s Test -t . -p "*Test.py"
+cd /d F:\Project\chongyu\Project\PZHUtools
+python -m unittest discover -s Tests -t . -p "*Test.py"
 ```
 
-当前：**336 tests OK**（2026-12-06 实测，约 4 秒）。测试为每个用例创建独立临时
+当前：**348 tests OK**（2026-12-06 实测，约 5 秒）。测试为每个用例创建独立临时
 运行数据目录（`PZHUTOOLS_DATA_DIR`），不触碰真实 vault。
 
 覆盖范围：
@@ -242,7 +240,8 @@ python -m unittest discover -s Test -t . -p "*Test.py"
 - **无代理支持**：公告抓取与各登录链路均直连；学校站点不可直连时只能失败并记录。
 - **智行 token 续期**：Cookie 未过期时「免扫码刷新」（`/api/zx/refresh`）换 token
   并滚动 Cookie；Cookie 也失效后需「扫码更新」重新扫码。
-- **教务登录需人工验证码**：Selenium 可见窗口；凭据自动填表，验证码留给用户。
+- **教务登录纯 HTTP**（2026-12-06）：账号密码直接 POST 登录表单，不需要浏览器；
+  站点若改为强制验证码，登录明确报错（提示稍后重试），不提供浏览器回退。
 - **智行 token 取值依赖页面结构**：token 从 MyCalendar 隐藏域 `accessToken`
   解析（只此一处，内联脚本正则在 2026-12-06 清理中删除）；页面改版导致
   提取失败时只能重新扫码重试，等站方恢复页面结构。
@@ -274,3 +273,15 @@ python -m unittest discover -s Test -t . -p "*Test.py"
 - 2026-12-06 移除终端兜底：删除 `zx-login` CLI 与 `Library/zx/login.py`（CDP
   可见浏览器扫码），常量、Cookie/token 写盘与验证并入 `qr_login.py`；
   测试 341 → 339。
+- 2026-12-06 测试目录从 `App/Test/` 移至项目根 `Tests/`，与源码分离；
+  `Tests/support.py` 继续提供临时运行数据隔离；339 tests OK。
+- 2026-12-06 教务登录改为纯 HTTP 为主：新增 `Library/jwci/http_login.py`
+  （GET 登录页 → POST `LoginToXk`，`encoded = base64(账号)%%%base64(密码)`，
+  失败按 `showMsg` 文本判定）与 `POST /api/jwci/login/http`、连接管理页
+  「直接登录（无需浏览器）」；无验证码时直接写入 vault，出现验证码则报错
+  并保留 Selenium 可见窗口回退；实测 2026-12-06 登录页无验证码，
+  登录成功后课表同步可用；测试 339 → 364。
+- 2026-12-06 移除教务 Selenium 回退：删除 `Library/jwci/browser_login.py`、
+  vault 的 `profile` 槽位与 `Vault` 目录槽位支持、`/api/jwci/login/start|poll`
+  路由与连接管理页「打开登录窗口」入口（按钮改为「登录」）；provider 只保留
+  `http`；`requirements.txt` 移除 selenium；测试 364 → 348。
