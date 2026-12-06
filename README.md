@@ -28,6 +28,8 @@
 > PZHUtools（攀大工具箱）
 > 此应用**并不支持**iPhone、iPad以及鸿蒙（仅HarmonyOS NEXT）操作系统，也并没有准备适配的计划。
 
+**系统要求**：Windows 10/11 + Python 3.12。教务登录的密码保存依赖 Windows DPAPI，Linux/macOS 无法使用。
+
 ## 快速开始
 
 ```bash
@@ -37,6 +39,12 @@ python Main.py
 ```
 
 浏览器打开 `http://127.0.0.1:8768`，在「连接管理」页完成学习通扫码、教务登录与智行 token 获取。
+
+## 升级说明
+
+从旧版本（Selenium 教务登录时期）升级无需重新登录：vault 中的 Cookie/密码槽位文件名未变，
+旧 vault 里的 `jwci_browser_profile/` 目录可直接删除。升级后重新执行
+`pip install -r requirements.txt` 同步依赖（Selenium 与 `websocket-client` 已移除）。
 
 ## 目录
 

@@ -9,7 +9,7 @@
 | 数据源 | 站点 | 认证方式 | 目录 |
 |---|---|---|---|
 | 学习通（超星） | `passport2.chaoxing.com`、`mooc1*.chaoxing.com`、`notice.chaoxing.com` | Cookie（扫码 / 账密） | [`xuexitong/`](xuexitong/README.md) |
-| 教务系统 | `jwci.pzhu.cn` | Cookie（账号密码纯 HTTP 登录） | [`academic/`](academic/README.md) |
+| 教务系统 | `jwci.pzhu.cn` | Cookie（账密） | [`academic/`](academic/README.md) |
 | 企业微信 / 智行校园 | `login.work.weixin.qq.com`、`zx.pzhu.cn` | 企业微信扫码 → pzhu Cookie + Bearer token | [`wecom/`](wecom/README.md) |
 | 校园公告与要闻 | `board.pzhu.cn`、`www.pzhu.cn` | 无需登录（公开页面） | [`campus/`](campus/README.md) |
 

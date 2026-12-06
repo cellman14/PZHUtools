@@ -195,7 +195,7 @@ Feed 写合并与 NewsStore 写各自持锁。
 ## 11. 测试状态
 
 ```bat
-cd /d F:\Project\chongyu\Project\PZHUtools
+cd /d <项目根>
 python -m unittest discover -s Tests -t . -p "*Test.py"
 ```
 
