@@ -4,7 +4,7 @@
 
 - `client`：已登录会话的只读课表读取（理论课 / 实验课）
 - `parser`：纯函数 HTML 解析器，归一化五节固定时间、展开周次为逐日记录
-- `browser_login`：Selenium 可见浏览器登录（独立 Profile，验证码留给用户）
+- `http_login`：纯 HTTP 表单登录（base64 `encoded`、失败 `showMsg` 解析、验证码检测）
 - `Src/Boot/JwciBoot`：唯一跨模块入站表面，App 侧只经由此文件使用本库
 
 被 App 的 Data 门面与 Accounts provider 经 `JwciBoot` 调用；本模块不运行，
