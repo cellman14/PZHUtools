@@ -32,6 +32,21 @@ class JwciRequestError(JwciError):
     """The timetable endpoint could not be read."""
 
 
+_LOGIN_MARKERS = ("userAccount", "btn-login")
+_AUTHENTICATED_MARKERS = (
+    "NEW_XSD_PYGL_WDKB_XQLLKB",
+    "学期理论课表",
+    "实验课表查询",
+)
+
+
+def is_authenticated_page(html: str) -> bool:
+    """Return whether the given JWCi page is the authenticated main page."""
+    if all(marker in html for marker in _LOGIN_MARKERS):
+        return False
+    return any(marker in html for marker in _AUTHENTICATED_MARKERS)
+
+
 def load_session_from_cookie_json(path: str | Path) -> requests.Session:
     """Load a local ``{"cookies": {name: value}}`` file without credentials."""
     cookie_path = Path(path)

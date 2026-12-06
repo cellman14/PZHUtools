@@ -30,10 +30,9 @@ desktop.ini
 *.orig
 
 # ── 本地运行数据（一律不入库）───────────────────────────
-# 包括登录态 chaoxing_cookies.json / jwci_cookies.json / zx_cookies.json、
-# 凭据 jwci_credentials.bin、浏览器 profile jwci_browser_profile/、
-# token zx_token.json、课表缓存、Feed 分片与公告归档。
-# 只保留配置源码与包初始化文件；缺少的运行数据会在首次启动时重建。
-App/pzhutools/Data/*
-!App/pzhutools/Data/Config/
-!App/pzhutools/Data/__init__.py
+# vault：登录 Cookie/token（chaoxing_cookies.json、jwci_cookies.json、
+# zx_cookies.json、zx_token.json）与 DPAPI 密文 jwci_credentials.bin。
+# 插件 storage：Feed 分片与事件、公告归档、课表缓存（均可重建）。
+# 缺少的运行数据会在首次启动时重建。
+App/Accounts/storage/vault/
+App/Plugin/*/storage/

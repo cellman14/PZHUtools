@@ -1,0 +1,138 @@
+# 学习通端点表
+
+> 逆向所得，无官方承诺；字段名以页面实测为准。所有示例值均为占位值。
+
+## 1. 登录页取 uuid/enc
+
+- **GET** `https://passport2.chaoxing.com/login`
+- 鉴权：无
+- 请求：无参数；需桌面浏览器 UA
+- 返回：HTML，含 `<input id="uuid" value="…">` 与 `<input id="enc" value="…">`
+- 失败：HTTP 非 200，或页面结构变化导致找不到 uuid/enc（`SessionError`）
+
+## 2. 生成二维码
+
+- **GET** `https://passport2.chaoxing.com/createqr`
+- 参数：`uuid=<登录页 uuid>`、`fid=-1`
+- 返回：PNG 图片字节
+- 失败：HTTP 非 200，或内容不是 PNG（`SessionError`）
+
+## 3. 轮询扫码状态
+
+- **POST** `https://passport2.chaoxing.com/getauthstatus`
+- 表单：`enc=<enc>`、`uuid=<uuid>`
+- 返回：JSON
+  | 字段 | 含义 |
+  |---|---|
+  | `status` | 成功标记（`true` / `1` / `"true"`） |
+  | `type` | 状态码：`"2"` 过期、`"6"` 取消，其他为等待 |
+  | `mes` | 提示文案（可能含「失效」「取消」） |
+
+- 行为：成功即登录完成；过期/取消是终态，需要重新生成二维码。
+
+## 4. 账号密码登录
+
+- **POST** `https://passport2.chaoxing.com/fanyalogin`
+- 表单（`application/x-www-form-urlencoded`）：
+  | 字段 | 值 |
+  |---|---|
+  | `fid` | `-1` |
+  | `uname` | AES-128-CBC(账号) 的 Base64 |
+  | `password` | AES-128-CBC(密码) 的 Base64 |
+  | `refer` | 空 |
+  | `t` | `true` |
+  | `forbidotherlogin` | `0` |
+  | `validate` | 空（需验证码时上游会拒绝） |
+  | `doubleFactorLogin` / `independentId` / `independentNameId` | `0` |
+- 返回：JSON；`status` 为真表示成功；失败原因依次取
+  `msg2`、`mes`、`message`、`msg`。
+- 备注：加密密钥固定于前端脚本（见实现 `TRANSFER_KEY`），IV 为密钥前 16 字节。
+
+## 5. 课程/班级列表（会话校验同用）
+
+- **GET** `https://mooc1-api.chaoxing.com/mycourse/backclazzdata`
+- 鉴权：Cookie
+- 返回：JSON
+  - `result`：`1` 为正常；其他值为会话失效
+  - `channelList[]`：每个元素含 `cpi`、`key`、`content`
+    - `content.id` → 班级 `class_id`
+    - `content.course.data[0].id` → 课程 `course_id`
+    - `content.course.data[0].name` → 课程名
+    - `content.course.data[0].teacherfactor` → 教师
+- 失败：非 200 / 非 JSON / `result != 1`（`SessionError`）
+
+## 6. 作业列表（移动端「全部作业」）
+
+- **GET** `https://mooc1-api.chaoxing.com/work/stu-work`
+- 鉴权：Cookie
+- 返回：HTML；解析 `ul.nav > li`
+  - 每行 `li[data]` 为跳转地址，查询串含 `courseId`、`clazzId`、`taskrefId`
+  - `div[role=option] > p` 为标题
+  - `span[aria-hidden=true]`：`class` 含 `fr` 为剩余时间；
+    以《》包裹为课程名；`class` 含 `status`（或文本命中状态词）为状态
+  - 状态集合：`未提交`、`待重做` 视为待办；`已完成`、`待批阅`、`已提交` 视为完成
+- 备注：默认只保留待办；`include_done=True` 时保留全部（Feed 历史用）。
+
+## 7. 作业详情（补截止时间）
+
+- **GET** 列表行 `data` 属性给出的 URL（`mooc1-api.chaoxing.com/work/detail?...`）
+- 鉴权：Cookie
+- 返回：HTML；纯文本中匹配**显式标签**「截止时间：MM-DD HH:MM」
+  - 只有「开始时间」时不得当作截止时间
+  - 交叉年份按下述规则：解析时间早于当前时间较多时视为下一年
+- 失败：非 200 或页面无标签 → 截止时间留空（不影响其它字段）
+
+## 8. 考试列表（移动端「全部考试」）
+
+- **GET** `https://mooc1-api.chaoxing.com/exam-ans/exam/phone/examcode`
+- 鉴权：Cookie
+- 返回：HTML
+  - 标题：`dl.ks_text > dt`；剩余时间：`dl.ks_text > dd`
+  - 状态：优先 `span.ks_state`，否则从 `aria-label`/`title` 中提取
+    「考试状态：xxx」
+  - 过期：`div.ks_pic img[src]` 命中过期图标
+  - 跳转：`li[data]`，缺失时回退 `<a href>`（必须含
+    `courseId/classId/taskrefId/cpi` 之一）
+  - 课程名：无障碍文案中的《课程名》
+- 失败：HTTP 非 200（`SessionError`）
+
+## 9. 考试说明（补起止时间）
+
+- **GET** `https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examnotes`
+- 参数：`courseId`、`classId`（接口也接受 `clazzId` 回退）、`examId`
+  （与列表 `taskrefId` 相同）、`cpi`
+- 返回：HTML；正则提取「开始时间：YYYY-MM-DD HH:MM(:SS)」与
+  「结束时间：…」；课程名取《…》或「课程名称：…」
+- 失败：非 200、或页面出现「用户登录/忘记密码」（会话失效）→ 留空
+- 备注：逐条请求，默认 0.25s 间隔，避免触发风控。
+
+## 10. 收件箱通知列表
+
+- **POST** `https://notice.chaoxing.com/pc/notice/getNoticeList`
+- 鉴权：Cookie
+- 表单（`application/x-www-form-urlencoded`）：
+  `type=2`、`notice_type=99`、`lastValue=`（分页游标，首页为空）、
+  `sort=`、`folderUUID=`、`kw=`、`startTime=`、`endTime=`、`gKw=`、`gName=`、
+  `year=`、`tag=`、`fidsCode=`、`queryFolderNoticePrevYear=0`、
+  `filterSenderPuids=`、`filterTags=`
+- 返回：JSON
+  | 字段 | 含义 |
+  |---|---|
+  | `status` | 必须为 `true` |
+  | `notices.list[]` | 通知行 |
+  | `notices.list[].idCode` / `uuid` | 消息 ID（去重键） |
+  | `title` | 标题 |
+  | `content` | 正文 HTML（转纯文本） |
+  | `createrName` | 发送者 |
+  | `insertTime` | 秒或毫秒时间戳（>1e10 视为毫秒） |
+  | `isread` / `redDot` | 均为 `"0"` 才算未读 |
+  | `sourceUrl` | 原文链接；缺失时用 `sendTag` 拼详情页 |
+  | `sendTag` | 详情页查询参数 |
+- 失败：`status != true`、缺 `notices` 或非 JSON（`SessionError`）
+
+## 11. 桌面课程入口（构造链接用）
+
+- **GET** `https://mooc1.chaoxing.com/visit/stucoursemiddle`
+- 参数：`courseid`、`clazzid`、`cpi`、`ismooc2=1`、`v=2`、
+  `pageHeader=8`（作业）/ `9`（考试）
+- 说明：上游会再下发 `enc`/`t`；缺任一身份参数时不生成链接，绝不猜测班级。

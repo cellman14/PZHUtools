@@ -1,0 +1,72 @@
+<section class="screen" data-screen-view="connections" aria-labelledby="connections-screen-title" hidden>
+  <div class="screen-heading">
+    <p class="eyebrow">INTEGRATIONS</p>
+    <h1 id="connections-screen-title">连接管理</h1>
+    <p>学习通、教务系统与智行校园的登录方式与数据源状态集中在这里。</p>
+  </div>
+  <div class="connection-manager-grid">
+    <section class="panel manager-card">
+      <div class="manager-top">
+        <span class="source-badge source-chaoxing">学</span>
+        <span class="connection-status pending" id="manager-chaoxing-status">检查中</span>
+      </div>
+      <h2>学习通</h2>
+      <p>课程、收件箱消息、未完成作业和考试；扫码或账密登录后写入本机 Cookie。</p>
+      <div class="manager-actions">
+        <button class="outline-button" type="button" id="manager-qr">扫码登录</button>
+        <button class="outline-button" type="button" id="manager-pwd">账号密码</button>
+      </div>
+    </section>
+
+    <section class="panel manager-card">
+      <div class="manager-top">
+        <span class="source-badge source-jwci">教</span>
+        <span class="connection-status pending" id="manager-jwci-status">检查中</span>
+      </div>
+      <h2>教务系统</h2>
+      <p>jwci.pzhu.cn 课表缓存。填写学号与密码即可登录，Cookie 只保存在本机；教务系统启用验证码时无法自动登录。</p>
+      <div class="manager-actions">
+        <button class="outline-button" type="button" id="jwci-credentials-delete" hidden>删除已存账密</button>
+      </div>
+      <p class="manager-status" id="jwci-login-status" role="status"></p>
+      <div class="manager-form">
+        <label class="semester-field" for="jwci-account"><span>教务账号</span><input id="jwci-account" type="text" placeholder="学号" autocomplete="username" /></label>
+        <label class="semester-field" for="jwci-password"><span>教务密码</span><input id="jwci-password" type="password" placeholder="密码" autocomplete="current-password" /></label>
+        <button class="primary-button" type="button" id="jwci-http-login">登录</button>
+      </div>
+      <div class="manager-form">
+        <label class="semester-field" for="jwci-semester"><span>学期</span><input id="jwci-semester" type="text" placeholder="2025-2026-1" inputmode="text" /></label>
+        <label class="semester-field" for="jwci-week1"><span>开学第一周周一</span><input id="jwci-week1" type="date" /></label>
+        <button class="primary-button" type="button" id="jwci-sync">同步课表</button>
+      </div>
+      <p class="manager-cache" id="jwci-cache-note"></p>
+    </section>
+
+    <section class="panel manager-card">
+      <div class="manager-top">
+        <span class="source-badge source-zx">智</span>
+        <span class="connection-status pending" id="manager-zx-status">检查中</span>
+      </div>
+      <h2>智行校园</h2>
+      <p>课表实时来源。Token 只保存在本机 vault；登录 Cookie 未过期时可免扫码换发，过期后需企业微信扫码。</p>
+      <div class="manager-actions">
+        <button class="outline-button" type="button" id="zx-refresh">免扫码刷新</button>
+        <button class="outline-button" type="button" id="zx-login">扫码更新</button>
+      </div>
+      <p class="manager-cache" id="zx-hint">点击「免扫码刷新」用本机 Cookie 换发 Token；Cookie 失效后再点「扫码更新」。</p>
+    </section>
+  </div>
+  <section class="panel feed-sources-panel">
+    <div class="panel-header">
+      <div>
+        <p class="eyebrow">DATA SOURCES</p>
+        <h2>数据源</h2>
+      </div>
+      <button class="text-button" type="button" id="feed-sources-refresh">刷新</button>
+    </div>
+    <p class="feed-hint">统一数据层的接入源：消息与待办在此归档；新渠道接入后自动出现在这里。</p>
+    <div id="feed-sources-list">
+      <p class="feed-empty">正在读取数据源…</p>
+    </div>
+  </section>
+</section>

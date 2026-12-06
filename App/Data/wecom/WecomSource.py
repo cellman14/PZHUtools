@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from datetime import date
+
+from Accounts.models.Credential import slot
+from Accounts.storage.Vault import Vault
+from Core.exceptions import AuthRequired
+from Data.base import SourceFacade, raise_auth, raise_upstream
+from zx.Src.Boot.ZxBoot import (
+    ZxAuthError,
+    ZxScheduleError,
+    clear_cache as zx_clear_cache,
+    current_semester as zx_current_semester,
+    fetch_month,
+    fetch_teaching_weeks,
+    term_overview as zx_term_overview,
+    verify_token as zx_verify_token,
+)
+
+_TOKEN = slot("wecom", "token")
+
+
+class WecomSource(SourceFacade):
+    key = "wecom"
+    label = "企业微信/智行"
+    auth_kind = "token"
+    capabilities = ("schedule", "semester")
+    login_slot = _TOKEN
+
+    @property
+    def token_path(self):
+        return self._vault.slot_path(_TOKEN)
+
+    def _require_token(self) -> None:
+        if not self._vault.exists(_TOKEN):
+            raise AuthRequired(
+                "智行校园未连接，请在连接管理页点击「扫码更新」用企业微信扫码；"
+            )
+
+    def _call(self, func, *args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except ZxAuthError as exc:
+            raise_auth(self.label, exc)
+        except ZxScheduleError as exc:
+            raise_upstream(self.label, exc)
+
+    # ── 查询 ──────────────────────────────────────────────────────
+    def clear_cache(self) -> None:
+        """清空进程内的智行实时缓存（refresh=true 时由课表插件调用）。"""
+        self._call(zx_clear_cache, self.token_path)
+
+    def verify_token(self) -> bool:
+        """在线验证 token：可用 True；缺失/被拒 False；网络失败抛 UpstreamError。"""
+        if not self._vault.exists(_TOKEN):
+            return False
+        try:
+            return zx_verify_token(self.token_path)
+        except ZxAuthError:
+            return False
+        except ZxScheduleError as exc:
+            raise_upstream(self.label, exc)
+
+    def term_overview(self) -> dict:
+        """整学期事件展开（含 semester / week1_monday / rows）。"""
+        self._require_token()
+        return self._call(zx_term_overview, self.token_path)
+
+    def current_semester(self) -> dict | None:
+        """今天所在学期；不在学期内返回 None。"""
+        self._require_token()
+        return self._call(zx_current_semester, self.token_path)
+
+    def teaching_weeks(self, year: int) -> list[dict]:
+        self._require_token()
+        return self._call(fetch_teaching_weeks, self.token_path, int(year))
+
+    def month_events(self, year: int, month: int) -> list[dict]:
+        self._require_token()
+        return self._call(fetch_month, self.token_path, int(year), int(month))

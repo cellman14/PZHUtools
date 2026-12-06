@@ -1,7 +1,7 @@
 """chaoxing 库唯一跨模块入站表面（BootFile）。
 
 App 侧 Import 层只允许经由本文件使用 chaoxing 库；
-库内部扁平模块（session/courses/works/exams/messages/time_parse/qr_login/password_login/paths）
+库内部扁平模块（session/courses/works/exams/messages/time_parse/qr_login/password_login）
 保持冻结，不对外直接暴露。
 """
 from __future__ import annotations
@@ -31,7 +31,6 @@ from chaoxing.qr_login import (
     wait_qr_login,
 )
 from chaoxing.password_login import login_with_password, run_password_login_and_save
-from chaoxing.paths import app_data_dir, web_static_dir
 
 __all__ = [
     "SessionError",
@@ -60,6 +59,4 @@ __all__ = [
     "wait_qr_login",
     "login_with_password",
     "run_password_login_and_save",
-    "app_data_dir",
-    "web_static_dir",
 ]
