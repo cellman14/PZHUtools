@@ -36,3 +36,8 @@ desktop.ini
 # 缺少的运行数据会在首次启动时重建。
 App/Accounts/storage/vault/
 App/Plugin/*/storage/
+
+# ── 重构后的运行数据与前端产物 ──────────────────────────
+data/
+Web/node_modules/
+Web/dist/

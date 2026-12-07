@@ -1,91 +1,200 @@
-# PZHUtools
+# PZHUtools 攀大工具箱
 
-![GitHub Release Date](https://img.shields.io/github/release-date/cellman14/PZHUtools)
-![GitHub top language](https://img.shields.io/github/languages/top/cellman14/PZHUtools)
-![GitHub License](https://img.shields.io/github/license/cellman14/PZHUtools)
-![GitHub Stars](https://img.shields.io/github/stars/cellman14/PZHUtools)
-![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
-[![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
+> 让每个学生都能开发并分享自己的校园工具。
 
-面向攀枝花学院的本地校园工具箱。V1 提供三类功能，全部以插件形式实现：
+**状态：设计定稿，代码迁移中（P0 未开始）。** 本 README 描述目标形态；当前仓库代码仍是旧架构，迁移计划见 [路线图](Docs/Design/路线图.md)。
 
-- **学习通待办与消息**：扫码/账密登录后聚合作业与考试倒计时、收件箱消息，统一进入 Feed 数据层。
-- **课表聚合**：智行校园实时课表优先，教务系统（理论 + 实验）缓存回退，按周/按日展示。
-- **校园公告与要闻**：抓取 `board.pzhu.cn` 公告栏与 `www.pzhu.cn` 攀大要闻 / 通知公告，本地归档、定时刷新。
+---
 
-项目目标是让每个学生都能自由开发并分享自己的工具：插件是可直接拷贝安装的
-独立目录，应用启动时自动发现；单个插件出错不会拖垮应用。
+## 为什么做这个
 
-> [!CAUTION]
-> PZHUtools（攀大工具箱）是面向攀枝花学院的一个开源工具箱。开源代码本源为让源代码对所有人开发，保持代码的开放性并欢迎任何人参与到项目的开发中来
+校园信息散落在学习通、教务系统、智行校园和学校官网。校方系统闭源，学生只能在既定界面里操作：不能组合，不能定制，不能自动化。
 
-> [!IMPORTANT]
-> PZHUtools（攀大工具箱）仅作为交流学习使用，通过本项目加深前端设计、接口调用、数据库使用、网络通信安全等方面知识的理解。请勿将此项目用作商业用途。任何人或组织使用项目或项目中的代码进行的任何不正当违规和违法行为与作者无关，作者不承担任何因使用本应用而导致的法律或其他任何责任。
+与此同时，AI 把开发门槛拉低了一个数量级。一个学生用 AI 辅助，一个下午就能写出有用的脚本。但这些脚本没有载体——没有统一的数据接入，没有界面，没有分发渠道，最后只能躺在自己的电脑里。
 
-## 使用
+PZHUtools 提供这个载体：
 
-> [!NOTE]
-> PZHUtools（攀大工具箱）
-> 此应用**并不支持**iPhone、iPad以及鸿蒙（仅HarmonyOS NEXT）操作系统，也并没有准备适配的计划。
+- **宿主**负责登录、抓取、解析、存储、渲染和隔离。
+- **工具**只写业务逻辑，几十行 Python 就能上线。
+- **社区**通过 Git 协作，安装和更新像装浏览器扩展一样简单。
 
-**系统要求**：Windows 10/11 + Python 3.12。教务登录的密码保存依赖 Windows DPAPI，Linux/macOS 无法使用。
+## 它是什么
+
+```
+┌──────────────────────────────────────────────┐
+│  宿主（本机）                                  │
+│  登录 · 数据 · 界面 · 调度 · 权限 · 隔离        │
+│                                              │
+│  ┌────────┐ ┌────────┐ ┌────────┐            │
+│  │ 课表   │ │ 待办   │ │ 公告   │  ← 内置工具 │
+│  └────────┘ └────────┘ └────────┘            │
+│  ┌────────┐ ┌────────┐ ┌────────┐            │
+│  │ 社区   │ │ 社区   │ │ 社区   │  ← 分享工具 │
+│  └────────┘ └────────┘ └────────┘            │
+└──────────────────────────────────────────────┘
+```
+
+三类人：
+
+| 角色 | 做什么 | 需要会什么 |
+|---|---|---|
+| 用户 | 安装宿主，登录一次，使用工具 | 会用浏览器 |
+| 工具作者 | 写工具，发布分享 | 基础 Python，不需要前端 |
+| 宿主开发者 | 维护内核、能力、适配器 | Python + TypeScript |
+
+## 核心特性
+
+- **一次登录，处处可用。** 学习通、教务、智行登录一次，所有工具共享会话；凭据只存本机。
+- **工具即目录。** 一个 `tool.toml` 加一个 `main.py` 就是一个工具，无需构建、无需打包。
+- **界面不用写。** 工具返回 UI Schema，宿主统一渲染；桌面和手机一套适配。
+- **隐私分级。** 公开数据可以出站，个人数据只在本机与配对设备间流转，凭据对工具完全不可见。
+- **故障隔离。** 单个工具崩溃、超时、写坏数据，不影响宿主和其他工具。
+- **只读上游。** 不发消息、不标已读、不提交作业、不选课。
 
 ## 快速开始
 
-```bash
-cd App
-pip install -r requirements.txt
-python Main.py
+### 使用（目标形态）
+
+1. 下载安装包，运行 `PZHUtools`。
+2. 浏览器打开 `http://127.0.0.1:8768`。
+3. 在「连接」页完成学习通、教务、智行登录。
+4. 在「工具」页安装或启用工具。
+
+当前迁移阶段请先按旧版方式运行：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r App\requirements.txt
+.venv\Scripts\python App\Main.py
 ```
 
-浏览器打开 `http://127.0.0.1:8768`，在「连接管理」页完成学习通扫码、教务登录与智行 token 获取。
+### 写一个工具
 
-## Android 客户端
-
-`PzhuToolsApp/` 提供基于 Jetpack Compose + Miuix 的 Android 客户端，通过 HTTP 读取本机看板数据：
-
-```bash
-cd PzhuToolsApp
-./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+my-tool/
+├── tool.toml
+└── main.py
 ```
 
-模拟器默认连接 `http://10.0.2.2:8768`；真机 USB 调试可执行 `adb reverse tcp:8768 tcp:8768`，再把客户端地址改为 `http://127.0.0.1:8768`。详细说明见 `PzhuToolsApp/README.md`。
+```toml
+[tool]
+id = "yourname/my-tool"
+name = "我的工具"
+version = "0.1.0"
+api = 1
+summary = "一句话说明这个工具做什么"
+author = "yourname"
 
-## 升级说明
-
-从旧版本（Selenium 教务登录时期）升级无需重新登录：vault 中的 Cookie/密码槽位文件名未变，
-旧 vault 里的 `jwci_browser_profile/` 目录可直接删除。升级后重新执行
-`pip install -r requirements.txt` 同步依赖（Selenium 与 `websocket-client` 已移除）。
-
-## 目录
-
-```text
-App/                 应用根（唯一入口 Main.py）
-├── Core/            配置、网络、异常、工具（不含业务）
-├── Accounts/        账号：凭据存储（vault）、登录方式、交互会话
-├── Data/            学习通 / 教务 / 智行只读数据门面
-└── Plugin/          插件框架 + dashboard / feed / schedule / news
-Library/             逆向实现（chaoxing / jwci / pzhunews / zx），不运行、不持路由
-Tests/               unittest 套件（348 项）
-Docs/                api（外源接口逆向文档）、HowTo、Reference、Explanation
-PzhuToolsApp/        Android 客户端（Jetpack Compose + Miuix）
+[requires]
+data = ["todo"]
+ui = ["page"]
 ```
+
+```python
+def setup(ctx):
+    ctx.ui.register_page("main", title="我的工具", render=render)
+
+def render(ctx):
+    todos = ctx.data.todos()
+    return ctx.ui.page([
+        ctx.ui.heading("我的待办"),
+        ctx.ui.list(items=[
+            {"title": t.title, "subtitle": t.course}
+            for t in todos
+        ]),
+    ])
+```
+
+调试：
+
+```powershell
+pzhutools dev .\my-tool
+```
+
+完整教程见 [编写工具](Docs/Guides/编写工具.md)，发布流程见 [发布工具](Docs/Guides/发布工具.md)。
+
+## 架构
+
+```
+Shell        Web PWA · HTTP API · CLI
+  ↓
+Tools        内置工具 · 社区工具
+  ↓
+Runtime      加载 · 权限 · 隔离 · 调度 · 生命周期
+  ↓
+Capabilities accounts · data · http · storage · jobs · notify · ui
+  ↓
+Kernel       config · log · sqlite · clock · atomic-write
+  ↓
+Adapters     chaoxing · jwci · zx · pzhunews
+```
+
+依赖只能向下。工具只能看到 Runtime 递过来的受控 `Context`，看不到适配器、数据库和凭据。
+
+七个能力，方法总数控制在 30 个以内：
+
+| 能力 | 用途 |
+|---|---|
+| `ctx.accounts` | 查询登录状态，不接触凭据 |
+| `ctx.data` | 读取课表、待办、消息、公告、课程 |
+| `ctx.http` | 唯一网络出口，域名需声明，请求留审计 |
+| `ctx.storage` | 工具自己的键值与文件空间 |
+| `ctx.jobs` | 定时任务，由平台统一调度 |
+| `ctx.notify` | 桌面与页面通知 |
+| `ctx.ui` | 用 Schema 描述界面 |
+
+## 数据与隐私
+
+| 级别 | 内容 | 工具可见 | 可出站 |
+|---|---|---|---|
+| **L0 公开** | 公告、校历、公开课表模板 | 是 | 是 |
+| **L1 个人** | 我的课表、待办、消息、成绩 | 只读 | 仅配对设备 |
+| **L2 凭据** | Cookie、token、账密 | 否 | 否 |
+
+- 默认只监听本机。手机访问需要在设置里配对，令牌可随时吊销。
+- 中心服务只承载工具索引、公开数据镜像和匿名统计，永不接收 L1 / L2 数据。
+- 工具的联网请求走 `ctx.http`，命中私有数据即拒绝并记录审计。
+
+Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门槛，不是有决心的攻击者——这一点不会在文档里含糊。
 
 ## 文档
 
-- [`Docs/api/`](Docs/api/README.md)：全部外源接口的逆向文档（学习通、教务、智行、校园站点）。
-- [`Docs/HowTo/编写与分享插件.md`](Docs/HowTo/编写与分享插件.md)：15 分钟写出第一个插件。
-- [`Docs/Reference/PluginAPI.md`](Docs/Reference/PluginAPI.md)：插件契约的精确说明。
-- [`Docs/HowTo/运行与登录.md`](Docs/HowTo/运行与登录.md)：运行、登录与排障。
-- [`Docs/Reference/CurrentStatus.md`](Docs/Reference/CurrentStatus.md)：架构、接口与测试现状。
+| 文档 | 内容 |
+|---|---|
+| [总体设计](Docs/Design/总体设计.md) | 定位、原则、数据分级、能力层、UI、分发、风险 |
+| [模块划分](Docs/Design/模块划分.md) | 目录、模块职责、接口、数据库、HTTP API |
+| [路线图](Docs/Design/路线图.md) | P0–P3 任务与验收标准 |
+| [编写工具](Docs/Guides/编写工具.md) | 从零写一个工具 |
+| [发布工具](Docs/Guides/发布工具.md) | 打包、校验、提交 registry |
+| [参与开发](Docs/Guides/参与开发.md) | 宿主开发环境、测试、提 PR |
+| [贡献指南](CONTRIBUTING.md) | 贡献方式与评审标准 |
+| [安全策略](SECURITY.md) | 威胁模型、漏洞报告、安全边界 |
+| [AGENTS.md](AGENTS.md) | 给 AI 代理与开发者的仓库规则 |
 
-<a href="https://www.star-history.com/?repos=cellman14%2FPZHUtools&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
- </picture>
-</a>
+旧架构文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）仅用于理解存量代码。
 
-![Alt](https://repobeats.axiom.co/api/embed/629e66a936ab63b8d91a7dceb42437d55857900e.svg "Repobeats analytics image")
+## 路线图
+
+| 阶段 | 目标 | 状态 |
+|---|---|---|
+| P0 内核重排 | 分层落地，SQLite 替换 JSON 分片，功能等价 | 未开始 |
+| P1 工具 SDK | 清单、Context、七个能力、四个内置工具迁移 | 未开始 |
+| P2 分发 | 安装器、registry、模板仓库、示例 | 未开始 |
+| P3 协作 | 文档站、AI 指南、十个示例、社区流程 | 未开始 |
+
+**P1 结束平台即成立。** 之后的阶段是放大器，不是前提。
+
+## 参与贡献
+
+- 想写工具：从 [编写工具](Docs/Guides/编写工具.md) 开始，不需要懂宿主。
+- 想修适配器：看 [参与开发](Docs/Guides/参与开发.md)，上游改版是最常见的贡献场景。
+- 想改宿主：先读设计，再开 Issue 讨论，避免大改被拒。
+- 发现安全问题：不要公开 Issue，先按 [安全策略](SECURITY.md) 私下联系维护者。
+
+## 免责声明
+
+本项目是非官方工具，与攀枝花学院及各 upstream 服务提供方无关。所有上游接口均为逆向所得，没有官方承诺，随时可能失效。请仅用于个人学习与信息聚合，遵守学校与平台的使用条款。使用风险自负。
+
+## License
+
+[MIT](LICENSE)

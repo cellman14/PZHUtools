@@ -1,3 +1,165 @@
-# 项目开发规范
-- 生成代码时不生成注释。
-- 程序的单元测试为空，请勿进行测试。
+# AGENTS.md
+
+本文件面向在本仓库工作的 AI 代理和人类开发者。开始任何改动前，先读完本文件，再读 `Docs/Design/总体设计.md`。
+
+本文件取代仓库旧版的两条约定（「不生成注释」「单元测试为空、请勿测试」）。新的规则见「编码规范」与「测试」。
+
+---
+
+## 1. 项目状态
+
+PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」。
+
+- 设计已定稿：2026-12-07，见 `Docs/Design/`。
+- 代码仍处于迁移前的旧架构，P0 尚未开始。
+- **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
+- 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
+
+## 2. 项目一句话
+
+宿主负责连接上游、管理数据、渲染界面、隔离工具；学生用一份清单和几十行 Python 开发工具，通过 Git 分发和协作。
+
+平台对上游严格只读：不发消息、不标已读、不提交作业、不选课。
+
+## 3. 必读顺序
+
+1. `Docs/Design/总体设计.md` — 目标、原则、数据分级、能力层、UI、分发
+2. `Docs/Design/模块划分.md` — 目录、模块、接口、数据库、HTTP API
+3. `Docs/Design/路线图.md` — 当前阶段与任务
+4. 本文件
+5. 与任务相关的指南：`Docs/Guides/编写工具.md`、`发布工具.md`、`参与开发.md`
+
+## 4. 目标架构
+
+```
+Shell        Web PWA · HTTP API · CLI
+  ↓
+Tools        内置工具 · 社区工具
+  ↓
+Runtime      加载 · 权限 · 隔离 · 调度 · 生命周期 · 存储
+  ↓
+Capabilities accounts · data · http · storage · jobs · notify · ui
+  ↓
+Kernel       config · log · sqlite · clock · atomic-write
+  ↓
+Adapters     chaoxing · jwci · zx · pzhunews
+```
+
+依赖只能向下。工具只能看到 Runtime 递过来的 `Context`。
+
+### 依赖硬规则
+
+以下规则违反即为 bug，必须由测试守护：
+
+- `Kernel` 不导入 `Adapters`、`Capabilities`、`Runtime`、`Tools`、`Shell`。
+- `Adapters` 不导入 App 层任何模块，只通过 `Src/Boot/*Boot.py` 暴露能力。
+- `Capabilities` 不导入 `Runtime`、`Tools`、`Shell`。
+- `Runtime` 不导入 `Tools`、`Shell`。
+- `Tools` 只通过 `Context` 使用平台能力，不导入 `Capabilities` 内部实现，不导入 `Adapters`。
+- `Shell` 可以调用 `Runtime` 与 `Capabilities`，但不直接调用 `Adapters`。
+- 工具之间禁止互相导入。
+- 渠道名（`chaoxing`、`jwci`、`zx`、`pzhunews`）不得出现在 `Kernel` 中。
+
+### 目录约定
+
+- `App/Kernel/` — 配置、日志、SQLite、时钟、原子写
+- `App/Adapters/` — 四个上游适配库
+- `App/Capabilities/` — 七个能力
+- `App/Runtime/` — 加载、权限、隔离、调度
+- `App/Shell/` — Flask 入口、HTTP 路由、CLI
+- `App/BuiltinTools/` — 随宿主分发的四个内置工具
+- `Web/` — Svelte + TypeScript 前端源码
+- `Examples/` — 示例工具，受测试保护
+- `Tests/` — 测试
+- `Docs/` — 文档
+
+社区工具安装到运行数据目录，不进仓库。仓库内只有内置工具与示例。
+
+## 5. 数据规则
+
+| 级别 | 内容 | 工具可见 | 可出站 |
+|---|---|---|---|
+| L0 公开 | 公告、校历、公开课表模板 | 是 | 是 |
+| L1 个人 | 我的课表、待办、消息、成绩 | 只读 | 仅配对设备 |
+| L2 凭据 | Cookie、token、账密 | **否** | 否 |
+
+强制要求：
+
+- L2 永不进入 `Context`。工具只能通过 `ctx.accounts.status()` 得到登录状态。
+- 新增任何返回数据的接口，必须标注数据级别。
+- 工具联网必须走 `ctx.http`；不得在工具内直接使用 `socket`、`requests`、`urllib`。
+- 任何日志、异常、审计记录都不得包含 Cookie、token、密码、完整 L1 正文。
+- 测试夹具必须是合成数据，不得使用真实账号或真实抓包内容。
+
+## 6. 工具 SDK 规则
+
+- 工具由 `tool.toml` + `main.py` 组成，入口是 `setup(ctx)`。
+- 能力按清单声明注入。未声明的能力不得出现：`ctx` 上根本没有该属性。
+- 新增能力方法需要设计评审，业务能力方法总数不得超过 20 个；UI Schema 构造器单独计数。
+- `api = 1` 内只允许新增，不允许破坏性修改。破坏性变更必须发布 `api = 2`。
+- 工具不得依赖第三方 Python 包；SDK 只暴露标准库能表达的类型。
+- 工具不得写宿主目录、不得读写其他工具目录、不得读 `vault/`。
+- UI 使用 Schema，不返回 HTML。需要自定义界面的工具走受控 iframe 高级模式。
+
+## 7. 编码规范
+
+- Python 3.11+，公开函数必须带类型标注。
+- **公共契约必须有 docstring**：能力方法、Runtime 接口、Adapter Boot、数据模型。docstring 写「做什么、参数、返回、异常」，不写实现细节。
+- 内部代码的注释从简，只解释「为什么」，禁止把代码翻译成注释。
+- 模块命名沿用存量风格：`App/` 内使用 PascalCase 文件名（如 `FeedStore.py`）；工具目录使用 kebab-case（如 `todo-digest/`），工具内模块使用 snake_case。
+- 导入一律使用绝对路径，从 `App` 根开始。
+- 禁止裸 `except`；异常必须有类型，并在 Shell 层映射为 HTTP 状态。
+- 日志使用结构化字段，必须带 `tool_id` 或 `component`。
+- 不引入新的运行时依赖，除非在设计中说明理由并获得确认。
+- 不提交生成物：`build/`、`dist/`、`__pycache__`、`node_modules/`、`vault/`、工具运行数据。
+
+## 8. 测试
+
+- 改动 `Kernel`、`Capabilities`、`Runtime`、`Adapters` 必须补对应测试。
+- 依赖方向、数据分级、权限边界必须有静态或单元测试守护。
+- 改动 `Shell` 或前端至少完成一次手动验证，并在 PR 中写明验证步骤。
+- 工具模板自带 smoke test；示例工具必须能在 CI 中加载。
+- 迁移完成前，`Tests/` 下的旧用例作为行为参考，不要求全量运行；与新设计冲突的旧断言随迁移删除或改写。
+
+## 9. 文档
+
+- 契约变更必须同步更新 `Docs/Design/` 与相关 Guide。
+- 新增架构决策写入 `Docs/Design/总体设计.md` 的决策记录表。
+- 面向工具作者的文档必须包含可运行示例；示例代码必须与 SDK 实际签名一致。
+- 文档中的路径、命令必须可复制执行。
+
+## 10. Git 与 PR
+
+- 提交信息使用 `type(scope): summary`，type 取 `feat` / `fix` / `docs` / `refactor` / `test` / `chore`。
+- 一个 PR 只做一件事。重构与功能分开。
+- PR 描述必须包含：改了什么、为什么、怎么验证、影响哪些能力或数据级别。
+- 不提交未完成的占位实现（`TODO`、空函数）到主分支。
+- 不 force push 共享分支。
+
+## 11. 安全
+
+- 不读取、不打印、不提交 `vault/` 内容。
+- 不实现「绕过登录」「伪造会话」「批量刷接口」类功能。
+- 不新增对校方系统的写操作。
+- 发现凭据泄露风险时，优先修复并在 PR 中说明，不要静默处理。
+
+## 12. 完成定义
+
+一个改动算完成，需要同时满足：
+
+- [ ] 符合分层与数据规则
+- [ ] 公共接口有类型与 docstring
+- [ ] 相关测试通过
+- [ ] 文档已更新
+- [ ] 无凭据、无 L1 正文进入日志或提交
+- [ ] PR 描述包含验证步骤
+
+## 13. AI 代理行为准则
+
+- 先读设计，再动手。设计与代码冲突时，以设计为准并指出冲突。
+- 不发明能力、字段、路由。需要新接口时，先提出设计变更。
+- 不扩大 API 面积。能用现有能力组合实现的，不加新方法。
+- 不确定产品意图时先问，不要用「看起来合理」的默认值填空。
+- 生成的代码必须能直接运行，不留 `pass`、`NotImplementedError` 或伪代码。
+- 修改旧代码时保持行为等价，除非任务明确要求改变行为。
+- 不删除看起来「无用」的文件或代码，先确认是否是用户未完成的工作。
