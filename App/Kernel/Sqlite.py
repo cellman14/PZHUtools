@@ -185,7 +185,7 @@ def migrate(
     """
     path = Path(db_path)
     stamp = timestamp or _clock_now_iso()
-    Schema.validate()
+    Schema.validate(Schema.MIGRATIONS)
     target_version = Schema.SCHEMA_VERSION
     had_content = path.is_file() and path.stat().st_size > 0
 
@@ -217,19 +217,22 @@ def migrate(
                         conn.execute(statement)
                     if migration.run is not None:
                         migration.run(conn)
-                    _log.info(
-                        "db_migration_applied",
-                        version=migration.version,
-                        name=migration.name,
-                    )
                 _stamp(conn, target_version, app_version, stamp)
         except Exception as exc:  # noqa: BLE001 - 任何失败都要回滚，不挑异常类型
             conn.close()
-            _rollback_file(path, backup_path)
+            if not _rollback_file(path, backup_path):
+                raise MigrationError(
+                    f"数据库迁移失败（{current} → {target_version}），自动回滚未完成："
+                    f"请用备份 {backup_path} 手工覆盖 {path}。原因：{exc}",
+                    cause=exc,
+                ) from exc
             raise MigrationError(
                 f"数据库迁移失败（{current} → {target_version}），已回滚：{exc}", cause=exc
             ) from exc
 
+        # 提交成功后才记「已应用」：写在事务里的话，回滚后日志会撒谎。
+        for migration in pending:
+            _log.info("db_migration_applied", version=migration.version, name=migration.name)
         _log.info(
             "db_migrated",
             from_version=current,
@@ -247,14 +250,23 @@ def migrate(
         conn.close()
 
 
-def _rollback_file(path: Path, backup_path: Path | None) -> None:
-    """事务回滚之后的兜底：有备份就覆盖回去，空库就直接删掉半成品。"""
+def _rollback_file(path: Path, backup_path: Path | None) -> bool:
+    """事务回滚之后的兜底：有备份就覆盖回去，空库就直接删掉半成品。
+
+    返回 ``False`` 表示磁盘状态没能复原——调用方必须把这件事说出来，
+    不能一边回滚失败一边告诉用户「已回滚」。
+    """
     if backup_path is not None:
         try:
             restore(path, backup_path)
-            return
+            return True
         except Exception as exc:  # noqa: BLE001 - 恢复失败要显式留痕，不能静默
             _log.error("db_restore_failed", path=str(path), backup=str(backup_path), error=str(exc))
-            return
-    for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-        candidate.unlink(missing_ok=True)
+            return False
+    try:
+        for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+            candidate.unlink(missing_ok=True)
+    except OSError as exc:
+        _log.error("db_cleanup_failed", path=str(path), error=str(exc))
+        return False
+    return True

@@ -12,8 +12,10 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
 
 - 设计已定稿：2026-12-07，见 `Docs/Design/`。
 - 目录重排（P0.1）已完成：`App/Kernel`、`App/Adapters`、`App/Capabilities`、
-  `App/Runtime` 已就位，导入路径与 `PZHUtools.spec` 已同步。P0 其余任务未开始，
-  业务实现仍是迁移前的形态。
+  `App/Runtime` 已就位，导入路径与 `PZHUtools.spec` 已同步。
+- SQLite（P0.3）已完成：`Kernel/Sqlite.py` + `Kernel/Schema.py` 提供建库、WAL、
+  顺序迁移与备份回滚；`Capabilities/Data/LegacyImport.py` 已把旧 JSON 分片搬进
+  `data/pzhutools.db`。P0 其余任务未开始，业务实现仍是迁移前的形态。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 

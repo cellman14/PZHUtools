@@ -28,6 +28,15 @@
 - `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
 
 ## 当前实现状态
+- 2026-12-07 P0.3 SQLite 落地：`Kernel/Sqlite.py`（WAL、显式事务、顺序迁移、
+  在线备份与恢复）、`Kernel/Schema.py`（v1 = 模块划分第 5.1 节全部表与索引）；
+  `Paths` 新增 `data_dir` / `db_path` / `backups_dir`；`Capabilities/Data/LegacyImport.py`
+  一次性搬运旧 JSON（feed 96 / 公告 119 / 课表缓存 1，坏条目 0），整批单事务、
+  失败回滚、`meta.legacy_import_at` 记标记；入口 `python App/Main.py migrate
+  [--dry-run|--force]`；410 tests OK。
+- 2026-12-07 修复 `.gitignore`：`data/` 改为 `/data/`。Windows 上
+  `core.ignorecase=true`，裸写 `data/` 会把 `App/Capabilities/Data/` 与
+  `Tests/Data/` 一起忽略——上一个提交因此漏掉整个 `Capabilities/Data` 目录。
 - 2026-12-07 P0.2 Kernel 收口：`Config` / `Paths` / `Log` / `Clock` / `AtomicWrite`
   平铺到 `App/Kernel/` 根下（`config/`、`utils/` 子包并入）；新增结构化日志
   （`component` / `tool_id` / `request_id`，敏感字段脱敏）；`Paths.safe_join`

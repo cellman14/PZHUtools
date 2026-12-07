@@ -1,8 +1,11 @@
 """PZHUtools 宿主入口：装配账号与数据能力，启动本地看板。
 
 用法：
-    python App/Main.py            启动看板并打开浏览器
-    python App/Main.py --help     显示本说明
+    python App/Main.py                 启动看板并打开浏览器
+    python App/Main.py migrate         建库/升级库并把旧 JSON 分片搬进 SQLite
+    python App/Main.py migrate --dry-run  只预演，不写库
+    python App/Main.py migrate --force    忽略已迁移标记，重跑一次（不产生重复行）
+    python App/Main.py --help          显示本说明
 """
 from __future__ import annotations
 
@@ -16,6 +19,99 @@ if str(_APP) not in sys.path:
     sys.path.insert(0, str(_APP))
 
 
+def _init_database(log) -> None:
+    """启动时把库升到最新结构。
+
+    失败只记错误不退出：P0.3 之前没有任何功能读这个库，为一个还无人使用的
+    数据库让旧面板起不来是本末倒置。P0.4 起 Data 能力依赖它，届时改成硬失败。
+    """
+    from Kernel import Paths, Sqlite
+
+    try:
+        result = Sqlite.migrate(Paths.db_path())
+    except Exception as exc:  # noqa: BLE001 - 启动阶段任何库错误都不能阻断服务
+        log.error("db_init_failed", path=str(Paths.db_path()), error=f"{type(exc).__name__}: {exc}")
+        return
+    if result.applied:
+        log.info(
+            "db_migrated",
+            from_version=result.from_version,
+            to_version=result.to_version,
+            applied=list(result.applied),
+            backup=str(result.backup_path) if result.backup_path else "",
+        )
+    else:
+        log.debug("db_ready", version=result.to_version)
+
+
+def _run_migrate(argv: list[str]) -> int:
+    """``migrate`` 子命令：建库 + 旧数据搬运。
+
+    这是 ``pzhutools migrate``（模块划分第 7 节）在 Shell/CLI 落地前的入口。
+    P0.6 建 ``App/Shell/Cli.py`` 时整体搬过去，逻辑不变。
+    """
+    unknown = [arg for arg in argv if arg not in ("--dry-run", "--force")]
+    if unknown:
+        print(f"未知参数：{' '.join(unknown)}（仅支持 --dry-run / --force）", file=sys.stderr)
+        return 2
+    dry_run = "--dry-run" in argv
+    force = "--force" in argv
+
+    from Capabilities.Data.LegacyImport import migrate_legacy_json
+    from Kernel import Config, Paths, Sqlite
+    from Kernel.Log import configure, get_logger
+
+    configure(level=Config.LOG_LEVEL, fmt=Config.LOG_FORMAT)
+    log = get_logger("main.migrate")
+
+    db = Paths.db_path()
+    try:
+        schema = Sqlite.migrate(db)
+    except Exception as exc:  # noqa: BLE001 - 迁移失败要给出人读结论，不吐堆栈
+        print(f"建库/升级失败：{exc}", file=sys.stderr)
+        log.error("db_migrate_failed", path=str(db), error=str(exc))
+        return 1
+
+    print(f"数据库：{db}")
+    if schema.applied:
+        print(f"  结构升级 {schema.from_version} → {schema.to_version}（v{', v'.join(map(str, schema.applied))}）")
+    else:
+        print(f"  结构已是最新（v{schema.to_version}）")
+    if schema.backup_path:
+        print(f"  迁移前备份：{schema.backup_path}")
+
+    conn = Sqlite.connect(db)
+    try:
+        result = migrate_legacy_json(conn, dry_run=dry_run, force=force)
+    except Exception as exc:  # noqa: BLE001 - 同上
+        print(f"旧数据迁移失败：{exc}", file=sys.stderr)
+        log.error("legacy_import_failed", error=str(exc))
+        return 1
+    finally:
+        conn.close()
+
+    if not result.ran:
+        print("旧数据：此前已迁移过，本次跳过（要重跑加 --force）")
+        return 0
+
+    prefix = "预演（未写库）" if dry_run else "旧数据"
+    print(f"{prefix}：")
+    for name, counts in (
+        ("feed 条目", result.feed),
+        ("feed 事件", result.events),
+        ("公告", result.news),
+        ("课表缓存", result.schedule),
+    ):
+        print(f"  {name}：新增 {counts.added}，已存在 {counts.skipped}，坏条目 {counts.failed}")
+    if result.backup_path:
+        print(f"  迁移前备份：{result.backup_path}")
+    for problem in result.problems:
+        print(f"  ! {problem}")
+    if dry_run:
+        print("预演已回滚，数据库未改变。")
+    return 0
+
+
 def _run_server() -> int:
     from Capabilities.Accounts.Manager import AccountManager
     from Capabilities.Accounts.storage.Vault import Vault
@@ -26,6 +122,8 @@ def _run_server() -> int:
 
     configure(level=Config.LOG_LEVEL, fmt=Config.LOG_FORMAT)
     log = get_logger("main")
+
+    _init_database(log)
 
     vault = Vault()
     accounts = AccountManager(vault)
@@ -51,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
+    if args and args[0] == "migrate":
+        return _run_migrate(args[1:])
     if args:
         print(f"未知参数：{args[0]}（不带参数启动看板）", file=sys.stderr)
         return 2

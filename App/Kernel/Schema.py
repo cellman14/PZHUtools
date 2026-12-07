@@ -145,14 +145,15 @@ MIGRATIONS: tuple[Migration, ...] = (V1,)
 SCHEMA_VERSION = MIGRATIONS[-1].version
 
 
-def validate(migrations: tuple[Migration, ...] = MIGRATIONS) -> None:
+def validate(migrations: tuple[Migration, ...] | None = None) -> None:
     """校验迁移链自洽：从 1 开始、严格递增、每个版本都有内容。
 
-    在 ``migrate()`` 里调用。链断了就立刻报错，而不是等到某个用户
-    的数据库停在半路——那时再排查成本高得多。
+    在 ``migrate()`` 里显式传入将要执行的链。默认参数不绑定 ``MIGRATIONS``，
+    否则测试替换整条链后校验的仍是原始常量。
     """
+    chain = MIGRATIONS if migrations is None else migrations
     expected = 1
-    for migration in migrations:
+    for migration in chain:
         if migration.version != expected:
             raise ValueError(
                 f"迁移版本必须从 1 起连续递增：期望 {expected}，实际 {migration.version}"

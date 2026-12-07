@@ -38,7 +38,9 @@ App/Capabilities/Accounts/storage/vault/
 App/Plugin/*/storage/
 
 # ── 重构后的运行数据与前端产物 ──────────────────────────
-data/
+# 必须写成 /data/：Windows 上 core.ignorecase=true，裸写 data/ 会把
+# App/Capabilities/Data/ 与 Tests/Data/ 一起忽略掉，新文件静默丢失。
+/data/
 Web/node_modules/
 Web/dist/
 .workbuddy-ai/

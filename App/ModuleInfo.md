@@ -8,10 +8,13 @@ PZHUtools 应用根：本地 Flask 看板、上游适配、账号与数据能力
 - `Main.py`（MainEntryFile）：唯一入口。只把 `App/` 放入 `sys.path`；装配
   `AccountManager` + `DataSources` 并启动看板；智行 token 由看板「扫码更新」
   获取、「免扫码刷新」滚动续期。
-- `Kernel/`：`config/`（`ServerConfig` 进程常量、`Paths` 路径解析、
-  `Plugins.DISABLED_PLUGINS`）、`network/`（`Http` 会话工厂、`Origin` 本机校验）、
-  `exceptions/`（`AppError` → `AuthRequired`/`UpstreamError`/`ConfigError`/`PluginError`）、
-  `utils/`（`AtomicWrite`、`Json`、`WallClock`）。不认识任何渠道与业务。
+- `Kernel/`：`Config`（进程常量）、`Paths`（路径解析、`safe_join`、
+  `data_dir`/`db_path`/`backups_dir`）、`Log`（结构化日志）、`Clock`、
+  `AtomicWrite`/`Json`、`Sqlite`（WAL、显式事务、顺序迁移、在线备份与恢复）、
+  `Schema`（迁移链登记，v1 = 全部表与索引）、`exceptions/`（`AppError` →
+  `AuthRequired`/`UpstreamError`/`ConfigError`/`PluginError`/`MigrationError`）、
+  `network/`（`Http` 会话工厂、`Origin` 本机校验，待 P0.6 迁出）。
+  不认识任何渠道与业务。
 - `Adapters/`：四个上游库 `chaoxing`、`jwci`、`zx`、`pzhunews`，每个只经
   `Src/Boot/*Boot.py` 对外暴露；库内部模块对外冻结。
 - `Capabilities/Accounts/`：`models/`（`Account`、`CredentialSlot`/`CredentialState`）、
@@ -19,7 +22,9 @@ PZHUtools 应用根：本地 Flask 看板、上游适配、账号与数据能力
   `session/`（`SessionRegistry`）、`providers/`（学习通扫码/账密、教务账密、
   智行）、`Manager.py`（对外的 `AccountManager`）。
 - `Capabilities/Data/`：`base/`（`SourceFacade`、错误映射）、三个只读门面
-  `XuexitongSource`/`AcademicSource`/`WecomSource`、装配容器 `DataSources`。
+  `XuexitongSource`/`AcademicSource`/`WecomSource`、装配容器 `DataSources`；
+  `LegacyImport.py` 把旧 JSON 分片一次性搬进 SQLite（feed 条目与事件、公告、
+  课表缓存）。
 - `Runtime/`：工具运行时契约 `PLUGIN_API_VERSION`、`PluginManifest`、
   `PluginContext`、`Plugin`、`PluginManager`（`Loader.py`）、`create_app`
   （`Factory.py`）。按 `requires` 校验适配器依赖。
