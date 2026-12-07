@@ -1,19 +1,19 @@
 # Plugin API 参考
 
-本文是 PZHUtools 插件契约的精确说明。`App/Plugin/base/` 是公开稳定面；
+本文是 PZHUtools 插件契约的精确说明。`App/Runtime/` 是公开稳定面；
 `PLUGIN_API_VERSION` 之外的内部实现可随时调整。插件开发入门见
 [`Docs/HowTo/编写与分享插件.md`](../HowTo/编写与分享插件.md)。
 
 ## 版本
 
 ```python
-from Plugin.base import PLUGIN_API_VERSION  # 当前为 1
+from Runtime import PLUGIN_API_VERSION  # 当前为 1
 ```
 
 - 插件清单的 `api_version` 必须等于当前程序的 `PLUGIN_API_VERSION`。
 - 不兼容改动会递增该常量；加载器会拒绝旧插件并标记 `failed`，错误文本
   包含双方版本号。
-- 兼容性承诺只覆盖 `Plugin/base/__init__.py` 的 `__all__` 导出：
+- 兼容性承诺只覆盖 `App/Runtime/__init__.py` 的 `__all__` 导出：
 
   | 名称 | 说明 |
   |---|---|
@@ -49,7 +49,7 @@ App/Plugin/<key>/
 ## 清单（PluginManifest）
 
 ```python
-from Plugin.base import PluginManifest
+from Runtime import PluginManifest
 
 MANIFEST = PluginManifest(
     key="hello",
@@ -74,7 +74,7 @@ MANIFEST = PluginManifest(
 | `requires` | `tuple[str, ...]` | `()` | 每个元素非空字符串；传入 list 会自动转 tuple |
 | `static_url_path` | `str \| None` | `None` | 以 `/` 开头；规范化去掉尾部 `/` |
 
-`requires` 是 `Library` 包名（如 `chaoxing`、`jwci`、`zx`、`pzhunews`）。
+`requires` 是 `Adapters` 包名（如 `chaoxing`、`jwci`、`zx`、`pzhunews`）。
 加载时用 `importlib.util.find_spec(package)` 检查，缺失则该插件 `failed`。
 
 清单是 `frozen dataclass`，字段不可在运行期修改。
@@ -103,7 +103,7 @@ class Plugin:
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `manifest` | `PluginManifest` | 本插件清单 |
-| `config` | `ModuleType` | `Core.config.ServerConfig` 只读常量 |
+| `config` | `ModuleType` | `Kernel.config.ServerConfig` 只读常量 |
 | `paths` | `PluginPaths` | 只读路径根：`app_root` / `project_root` / `library_root`；不含 vault 与插件 storage |
 | `accounts` | `AccountManager` | 登录状态与动作；不暴露 vault 路径 |
 | `data` | `DataSources` | 学习通/教务/智行只读门面 |
@@ -131,7 +131,7 @@ class Plugin:
 | `ctx.data.wecom` | `verify_token()`、`term_overview()`、`current_semester()`、`teaching_weeks()`、`month_events()`、`clear_cache()` |
 | `ctx.data.statuses()` | 三个源的状态行 |
 
-门面不登录、不写凭据；失败抛 `Core.exceptions` 中的 `AuthRequired` /
+门面不登录、不写凭据；失败抛 `Kernel.exceptions` 中的 `AuthRequired` /
 `UpstreamError` / `ConfigError`。
 
 ## 生命周期
@@ -170,7 +170,7 @@ class Plugin:
 | `start()` 抛异常 | `failed`（`error` 前缀 `start 失败`） |
 
 单个插件失败不会阻止应用启动，也不影响其它插件。`disabled` 表示 key 在
-`Core/config/Plugins.py` 的 `DISABLED_PLUGINS` 中，加载器直接跳过。
+`Kernel/config/Plugins.py` 的 `DISABLED_PLUGINS` 中，加载器直接跳过。
 
 `LoadedPlugin` 记录：`key`、`directory`、`state`、`manifest`、`instance`、
 `blueprint_names`、`routes`、`error`、`started`。
@@ -219,15 +219,15 @@ class Plugin:
 
 允许：
 
-- `Plugin.base` 的公开导出
-- `Core`、`Accounts`、`Data`
-- `requires` 声明过的 `Library` 包，且只经其 `Src/Boot/*Boot` 入站面
+- `Runtime` 的公开导出
+- `Kernel`、`Capabilities.Accounts`、`Capabilities.Data`
+- `requires` 声明过的 `Adapters` 包，且只经其 `Src/Boot/*Boot` 入站面
 
 禁止：
 
-- import 其它 `Plugin.<key>`（共享逻辑放 `Core`）
+- import 其它 `Plugin.<key>`（共享逻辑放 `Kernel`）
 - import `App.Main`
-- 使用未声明的 `Library` 包
+- 使用未声明的 `Adapters` 包
 - 读写 vault 或其它插件目录
 
 插件与主程序在**同一进程**内运行，拥有同等的 Python 权限，没有沙箱。

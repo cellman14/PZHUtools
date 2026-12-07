@@ -1,5 +1,5 @@
 """dashboard 插件清单。静态资源挂到根路径 /static，前端 URL 不变。"""
-from Plugin.base import PluginManifest
+from Runtime import PluginManifest
 
 MANIFEST = PluginManifest(
     key="dashboard",

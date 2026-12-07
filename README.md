@@ -2,7 +2,14 @@
 
 > 让每个学生都能开发并分享自己的校园工具。
 
-**状态：设计定稿，代码迁移中（P0 未开始）。** 本 README 描述目标形态；当前仓库代码仍是旧架构，迁移计划见 [路线图](Docs/Design/路线图.md)。
+![GitHub Release Date](https://img.shields.io/github/release-date/cellman14/PZHUtools)
+![GitHub top language](https://img.shields.io/github/languages/top/cellman14/PZHUtools)
+![GitHub License](https://img.shields.io/github/license/cellman14/PZHUtools)
+![GitHub Stars](https://img.shields.io/github/stars/cellman14/PZHUtools)
+![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
+[![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
+
+**状态：设计定稿，迁移进行中（P0.1 目录重排已完成，P0 其余任务未开始）。** 本 README 描述目标形态；当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime`），业务实现仍是迁移前的形态，迁移计划见 [路线图](Docs/Design/路线图.md)。
 
 ---
 
@@ -194,6 +201,23 @@ Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门�
 ## 免责声明
 
 本项目是非官方工具，与攀枝花学院及各 upstream 服务提供方无关。所有上游接口均为逆向所得，没有官方承诺，随时可能失效。请仅用于个人学习与信息聚合，遵守学校与平台的使用条款。使用风险自负。
+
+
+- [`Docs/api/`](Docs/api/README.md)：全部外源接口的逆向文档（学习通、教务、智行、校园站点）。
+- [`Docs/HowTo/编写与分享插件.md`](Docs/HowTo/编写与分享插件.md)：15 分钟写出第一个插件。
+- [`Docs/Reference/PluginAPI.md`](Docs/Reference/PluginAPI.md)：插件契约的精确说明。
+- [`Docs/HowTo/运行与登录.md`](Docs/HowTo/运行与登录.md)：运行、登录与排障。
+- [`Docs/Reference/CurrentStatus.md`](Docs/Reference/CurrentStatus.md)：架构、接口与测试现状。
+
+<a href="https://www.star-history.com/?repos=cellman14%2FPZHUtools&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=cellman14/PZHUtools&type=date&legend=top-left" />
+ </picture>
+</a>
+
+![Alt](https://repobeats.axiom.co/api/embed/629e66a936ab63b8d91a7dceb42437d55857900e.svg "Repobeats analytics image")
 
 ## License
 

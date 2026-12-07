@@ -16,7 +16,7 @@ if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
 from Tests.support import AppTestBase  # noqa: E402
-from Core.exceptions import ConfigError, UpstreamError  # noqa: E402
+from Kernel.exceptions import ConfigError, UpstreamError  # noqa: E402
 
 
 class ScheduleApiTest(AppTestBase):

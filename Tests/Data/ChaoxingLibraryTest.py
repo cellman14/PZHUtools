@@ -11,13 +11,12 @@ from datetime import datetime
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from chaoxing.time_parse import parse_work_deadline_text  # noqa: E402
-from chaoxing.works import fetch_pending_works  # noqa: E402
+from Adapters.chaoxing.time_parse import parse_work_deadline_text  # noqa: E402
+from Adapters.chaoxing.works import fetch_pending_works  # noqa: E402
 
 
 class LibraryIncludeDoneTest(unittest.TestCase):

@@ -11,9 +11,9 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Core.utils.AtomicWrite import atomic_write_text  # noqa: E402
-from Core.utils.Json import read_json, write_json  # noqa: E402
-from Core.utils.WallClock import format_now, now_stamp, weekday_cn  # noqa: E402
+from Kernel.utils.AtomicWrite import atomic_write_text  # noqa: E402
+from Kernel.utils.Json import read_json, write_json  # noqa: E402
+from Kernel.utils.WallClock import format_now, now_stamp, weekday_cn  # noqa: E402
 
 
 class AtomicWriteTest(unittest.TestCase):

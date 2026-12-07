@@ -7,15 +7,14 @@ import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.models.Credential import slot  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Data import AcademicSource, DataSources, WecomSource, XuexitongSource  # noqa: E402
-from Data.base import SourceFacade  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Capabilities.Data import AcademicSource, DataSources, WecomSource, XuexitongSource  # noqa: E402
+from Capabilities.Data.base import SourceFacade  # noqa: E402
 
 
 class DataSourcesTest(unittest.TestCase):

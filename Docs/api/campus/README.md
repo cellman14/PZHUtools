@@ -8,7 +8,7 @@
 | `www.pzhu.cn` | 官网「攀大要闻」（pdyw）与「通知公告」（tzgg） | 频道列表 + `/info/` 详情 |
 
 两个站点都是公开页面：**无凭据、无 Cookie、无 token**。本项目对它们只读，
-请求频率受客户端限速约束，不构成登录数据源。实现位于 `Library/pzhunews/`，
+请求频率受客户端限速约束，不构成登录数据源。实现位于 `App/Adapters/pzhunews/`，
 唯一入站面是 `Src/Boot/PzhuNewsBoot.py`；`App/Plugin/news/` 消费它并做归档。
 
 ## 站点角色与数据形态
@@ -23,7 +23,7 @@
 
 ## 抓取策略（客户端约定）
 
-`Library/pzhunews/http_client.py` 的 `HttpClient` 是唯一出口：
+`App/Adapters/pzhunews/http_client.py` 的 `HttpClient` 是唯一出口：
 
 - **串行、限速**：默认请求间隔 `0.5s`（按上一次响应结束时间计算）+ `0–0.2s` 抖动；
   不并发。校园站不是压测目标。

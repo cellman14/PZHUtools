@@ -10,15 +10,14 @@ from pathlib import Path
 from unittest import mock
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.Manager import AccountManager  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Data import DataSources  # noqa: E402
-from Plugin.base import (  # noqa: E402
+from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Capabilities.Data import DataSources  # noqa: E402
+from Runtime import (  # noqa: E402
     PLUGIN_API_VERSION,
     create_app,
     get_manager,
@@ -29,7 +28,7 @@ from Plugin.base import (  # noqa: E402
 HEALTHY_PLUGIN = '''
 from flask import Blueprint
 
-from Plugin.base import Plugin, json_response
+from Runtime import Plugin, json_response
 from .manifest import MANIFEST
 
 
@@ -55,7 +54,7 @@ from pathlib import Path
 
 from flask import Blueprint
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 LOG = Path(__file__).resolve().parents[1] / "order.log"
 
@@ -82,7 +81,7 @@ from pathlib import Path
 
 from flask import Blueprint
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 LOG = Path(__file__).resolve().parents[1] / "order.log"
 
@@ -106,7 +105,7 @@ def create_plugin(ctx):
 CLASH_PLUGIN = '''
 from flask import Blueprint
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 
 class ClashPlugin(Plugin):
@@ -154,7 +153,7 @@ class PluginFrameworkTest(unittest.TestCase):
         directory.mkdir()
         (directory / "__init__.py").write_text(init_src, encoding="utf-8")
         (directory / "manifest.py").write_text(
-            "from Plugin.base import PluginManifest\n\n"
+            "from Runtime import PluginManifest\n\n"
             "MANIFEST = PluginManifest(\n"
             f"    key={manifest_key or key!r},\n"
             f"    name=\"Test {key}\",\n"

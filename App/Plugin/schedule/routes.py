@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from flask import Blueprint, request
 
-from Core.exceptions import AppError, ConfigError
-from Plugin.base import json_response
+from Kernel.exceptions import AppError, ConfigError
+from Runtime import json_response
 
 from .ScheduleService import (
     cached_semester,

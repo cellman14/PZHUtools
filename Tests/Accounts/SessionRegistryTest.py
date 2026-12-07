@@ -9,7 +9,7 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Accounts.session.SessionRegistry import SessionRegistry  # noqa: E402
+from Capabilities.Accounts.session.SessionRegistry import SessionRegistry  # noqa: E402
 
 
 class SessionRegistryTest(unittest.TestCase):

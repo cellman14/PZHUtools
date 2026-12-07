@@ -1,5 +1,5 @@
 """news 插件清单。公告解析来自 pzhunews 库。"""
-from Plugin.base import PluginManifest
+from Runtime import PluginManifest
 
 MANIFEST = PluginManifest(
     key="news",

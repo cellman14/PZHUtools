@@ -8,12 +8,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from chaoxing.courses import Course, course_module_url  # noqa: E402
+from Adapters.chaoxing.courses import Course, course_module_url  # noqa: E402
 
 COURSES = [
     Course("100000001", "200000001", "300000001", "synthetic-key", "示例课程A", ""),

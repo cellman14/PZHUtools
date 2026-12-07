@@ -1,7 +1,7 @@
 """news 插件装配：归档、抓取客户端与后台刷新线程。"""
 from __future__ import annotations
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 from .NewsRefresher import NewsRefresher
 from .NewsStore import NewsStore

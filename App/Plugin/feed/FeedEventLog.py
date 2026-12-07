@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from Core.utils.AtomicWrite import atomic_write_text
+from Kernel.utils.AtomicWrite import atomic_write_text
 
 SCHEMA_VERSION = 1
 _EVENT_FILE = re.compile(r"^events_(\d{4}-\d{2})\.json$")

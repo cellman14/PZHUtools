@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 
-from pzhunews.Src.Boot.PzhuNewsBoot import (
+from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (
     CHANNEL_SPECS,
     HttpClient,
     PzhuFetchError,

@@ -12,7 +12,7 @@ import json
 import time
 from pathlib import Path
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 from .FeedEventLog import FeedEventLog
 from .FeedPoller import FeedPoller

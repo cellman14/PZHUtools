@@ -7,13 +7,12 @@ import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Core.exceptions import PluginError  # noqa: E402
-from Plugin.base import PLUGIN_API_VERSION, PluginManifest  # noqa: E402
+from Kernel.exceptions import PluginError  # noqa: E402
+from Runtime import PLUGIN_API_VERSION, PluginManifest  # noqa: E402
 
 
 def _manifest(**overrides) -> PluginManifest:

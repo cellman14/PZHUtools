@@ -11,7 +11,9 @@
 PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」。
 
 - 设计已定稿：2026-12-07，见 `Docs/Design/`。
-- 代码仍处于迁移前的旧架构，P0 尚未开始。
+- 目录重排（P0.1）已完成：`App/Kernel`、`App/Adapters`、`App/Capabilities`、
+  `App/Runtime` 已就位，导入路径与 `PZHUtools.spec` 已同步。P0 其余任务未开始，
+  业务实现仍是迁移前的形态。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 
@@ -72,6 +74,9 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - `Examples/` — 示例工具，受测试保护
 - `Tests/` — 测试
 - `Docs/` — 文档
+
+`App/Shell/` 与 `App/BuiltinTools/` 尚未建立，分别随 P0.6 与 P1.4 落地；在此之前
+HTTP 入口仍在 `App/Runtime/Factory.py`，内置功能仍在 `App/Plugin/`。
 
 社区工具安装到运行数据目录，不进仓库。仓库内只有内置工具与示例。
 

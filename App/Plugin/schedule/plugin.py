@@ -1,7 +1,7 @@
 """schedule 插件装配。缓存写入 ctx.storage_dir，无后台线程。"""
 from __future__ import annotations
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 
 class SchedulePlugin(Plugin):

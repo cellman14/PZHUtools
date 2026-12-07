@@ -34,7 +34,7 @@ desktop.ini
 # zx_cookies.json、zx_token.json）与 DPAPI 密文 jwci_credentials.bin。
 # 插件 storage：Feed 分片与事件、公告归档、课表缓存（均可重建）。
 # 缺少的运行数据会在首次启动时重建。
-App/Accounts/storage/vault/
+App/Capabilities/Accounts/storage/vault/
 App/Plugin/*/storage/
 
 # ── 重构后的运行数据与前端产物 ──────────────────────────

@@ -12,7 +12,7 @@ ROOT = APP.parent
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Core.config import Paths  # noqa: E402
+from Kernel.config import Paths  # noqa: E402
 
 
 def _no_env():
@@ -31,11 +31,11 @@ class DefaultLayoutTest(unittest.TestCase):
     def test_roots(self):
         self.assertEqual(Paths.app_root(), APP)
         self.assertEqual(Paths.project_root(), ROOT)
-        self.assertEqual(Paths.library_root(), ROOT / "Library")
+        self.assertEqual(Paths.library_root(), APP / "Adapters")
         self.assertEqual(Paths.plugin_root(), APP / "Plugin")
 
     def test_vault_and_plugin_storage_are_gitignored_locations(self):
-        self.assertEqual(Paths.vault_dir(), APP / "Accounts" / "storage" / "vault")
+        self.assertEqual(Paths.vault_dir(), APP / "Capabilities" / "Accounts" / "storage" / "vault")
         self.assertEqual(Paths.plugin_storage("feed"), APP / "Plugin" / "feed" / "storage")
 
     def test_bad_plugin_key_rejected(self):

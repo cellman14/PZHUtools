@@ -8,17 +8,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.models.Credential import slot  # noqa: E402
-from Accounts.storage.CookieStore import CookieStore  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Core.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
-from Data.academic import AcademicSource  # noqa: E402
-from jwci.Src.Boot.JwciBoot import (  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.storage.CookieStore import CookieStore  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
+from Capabilities.Data.academic import AcademicSource  # noqa: E402
+from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     ExperimentalSession,
     JwciAuthError,
     JwciParseError,
@@ -27,7 +26,7 @@ from jwci.Src.Boot.JwciBoot import (  # noqa: E402
 )
 
 COOKIES = slot("academic", "cookies")
-MODULE = "Data.academic.AcademicSource"
+MODULE = "Capabilities.Data.academic.AcademicSource"
 
 
 class FakeClient:

@@ -5,20 +5,18 @@ import sys
 import webbrowser
 from pathlib import Path
 
-_APP = Path(__file__).resolve().parent  # App（应用根）
-_PROJECT = _APP.parent                  # 项目根
-for _p in (_APP, _PROJECT, _PROJECT / "Library"):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
+_APP = Path(__file__).resolve().parent  # App（应用根，全部导入的根）
+if str(_APP) not in sys.path:
+    sys.path.insert(0, str(_APP))
 
 
 def _run_server() -> int:
-    from Accounts.Manager import AccountManager
-    from Accounts.storage.Vault import Vault
-    from Core.config import Paths
-    from Core.config.ServerConfig import HOST, PORT
-    from Data import DataSources
-    from Plugin.base import create_app, get_manager
+    from Capabilities.Accounts.Manager import AccountManager
+    from Capabilities.Accounts.storage.Vault import Vault
+    from Kernel.config import Paths
+    from Kernel.config.ServerConfig import HOST, PORT
+    from Capabilities.Data import DataSources
+    from Runtime import create_app, get_manager
 
     vault = Vault()
     accounts = AccountManager(vault)

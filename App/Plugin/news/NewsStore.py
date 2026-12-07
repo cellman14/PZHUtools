@@ -12,7 +12,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from Core.utils.AtomicWrite import atomic_write_text
+from Kernel.utils.AtomicWrite import atomic_write_text
 
 SCHEMA_VERSION = 1
 MAX_ITEMS = 600

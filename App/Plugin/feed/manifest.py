@@ -1,7 +1,7 @@
 """Feed 插件清单。"""
 from __future__ import annotations
 
-from Plugin.base import PluginManifest
+from Runtime import PluginManifest
 
 MANIFEST = PluginManifest(
     key="feed",

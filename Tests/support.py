@@ -16,10 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 APP = Path(__file__).resolve().parents[1] / "App"
-LIBRARY = APP.parent / "Library"
-for _path in (APP, LIBRARY):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+if str(APP) not in sys.path:
+    sys.path.insert(0, str(APP))
 
 PLUGIN_ROOT = APP / "Plugin"
 MODULE_PREFIX = "pzhutools_plugin_"
@@ -71,10 +69,10 @@ class AppTestBase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        from Accounts.Manager import AccountManager
-        from Accounts.storage.Vault import Vault
-        from Data import DataSources
-        from Plugin.base import create_app, get_manager
+        from Capabilities.Accounts.Manager import AccountManager
+        from Capabilities.Accounts.storage.Vault import Vault
+        from Capabilities.Data import DataSources
+        from Runtime import create_app, get_manager
 
         self.vault = Vault(self.tmp / "data" / "vault")
         self.accounts = AccountManager(self.vault)

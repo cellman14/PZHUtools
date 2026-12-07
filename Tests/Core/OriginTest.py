@@ -9,7 +9,7 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Core.network.Origin import origin_allowed, preflight_headers  # noqa: E402
+from Kernel.network.Origin import origin_allowed, preflight_headers  # noqa: E402
 
 
 class OriginAllowedTest(unittest.TestCase):

@@ -8,26 +8,25 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.models.Credential import slot  # noqa: E402
-from Accounts.providers.academic import AcademicProvider  # noqa: E402
-from Accounts.providers.wecom import WecomProvider  # noqa: E402
-from Accounts.providers.xuexitong import XuexitongProvider  # noqa: E402
-from Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from chaoxing.Src.Boot.ChaoxingBoot import SessionError  # noqa: E402
-from Core.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
-from jwci.Src.Boot.JwciBoot import (  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.providers.academic import AcademicProvider  # noqa: E402
+from Capabilities.Accounts.providers.wecom import WecomProvider  # noqa: E402
+from Capabilities.Accounts.providers.xuexitong import XuexitongProvider  # noqa: E402
+from Capabilities.Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Adapters.chaoxing.Src.Boot.ChaoxingBoot import SessionError  # noqa: E402
+from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
+from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     JwciCaptchaRequired,
     JwciHttpLoginError,
     JwciLoginRejected,
     JwciRequestError,
 )
-from zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
+from Adapters.zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
 
 XUEXITONG_COOKIES = slot("xuexitong", "cookies")
 ACADEMIC_COOKIES = slot("academic", "cookies")
@@ -55,7 +54,7 @@ class XuexitongProviderTest(ProviderCase):
     def test_qr_start_returns_data_url(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.xuexitong.prepare_qr_login",
+            "Capabilities.Accounts.providers.xuexitong.prepare_qr_login",
             return_value=(object(), "uuid", "enc", b"\x89PNG-rest"),
         ):
             result = provider.start("qr")
@@ -66,15 +65,15 @@ class XuexitongProviderTest(ProviderCase):
     def test_qr_poll_success_saves_cookies(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.xuexitong.prepare_qr_login",
+            "Capabilities.Accounts.providers.xuexitong.prepare_qr_login",
             return_value=(object(), "uuid", "enc", b"\x89PNG"),
         ):
             token = provider.start("qr")["token"]
         with patch(
-            "Accounts.providers.xuexitong.poll_qr_login_once",
+            "Capabilities.Accounts.providers.xuexitong.poll_qr_login_once",
             return_value={"status": True},
-        ), patch("Accounts.providers.xuexitong.check_session"), patch(
-            "Accounts.providers.xuexitong.save_session_to_cookies_file"
+        ), patch("Capabilities.Accounts.providers.xuexitong.check_session"), patch(
+            "Capabilities.Accounts.providers.xuexitong.save_session_to_cookies_file"
         ) as save:
             result = provider.poll(token)
         self.assertEqual(result, {"ok": True, "done": True})
@@ -85,23 +84,23 @@ class XuexitongProviderTest(ProviderCase):
     def test_qr_poll_expired_and_cancelled(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.xuexitong.prepare_qr_login",
+            "Capabilities.Accounts.providers.xuexitong.prepare_qr_login",
             return_value=(object(), "u", "e", b"\x89PNG"),
         ):
             token = provider.start("qr")["token"]
         with patch(
-            "Accounts.providers.xuexitong.poll_qr_login_once",
+            "Capabilities.Accounts.providers.xuexitong.poll_qr_login_once",
             return_value={"type": "2", "mes": "二维码已失效"},
         ):
             self.assertTrue(provider.poll(token)["expired"])
 
         with patch(
-            "Accounts.providers.xuexitong.prepare_qr_login",
+            "Capabilities.Accounts.providers.xuexitong.prepare_qr_login",
             return_value=(object(), "u", "e", b"\x89PNG"),
         ):
             token = provider.start("qr")["token"]
         with patch(
-            "Accounts.providers.xuexitong.poll_qr_login_once",
+            "Capabilities.Accounts.providers.xuexitong.poll_qr_login_once",
             return_value={"type": "6", "mes": "用户取消"},
         ):
             self.assertTrue(provider.poll(token)["cancelled"])
@@ -109,12 +108,12 @@ class XuexitongProviderTest(ProviderCase):
     def test_qr_poll_waiting_message(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.xuexitong.prepare_qr_login",
+            "Capabilities.Accounts.providers.xuexitong.prepare_qr_login",
             return_value=(object(), "u", "e", b"\x89PNG"),
         ):
             token = provider.start("qr")["token"]
         with patch(
-            "Accounts.providers.xuexitong.poll_qr_login_once",
+            "Capabilities.Accounts.providers.xuexitong.poll_qr_login_once",
             return_value={"type": "4", "mes": "未扫描"},
         ):
             result = provider.poll(token)
@@ -126,7 +125,7 @@ class XuexitongProviderTest(ProviderCase):
 
     def test_password_login_maps_session_error(self):
         with patch(
-            "Accounts.providers.xuexitong.login_with_password",
+            "Capabilities.Accounts.providers.xuexitong.login_with_password",
             side_effect=SessionError("账号或密码错误"),
         ):
             with self.assertRaises(AuthRequired):
@@ -134,10 +133,10 @@ class XuexitongProviderTest(ProviderCase):
 
     def test_password_login_writes_cookie_file(self):
         with patch(
-            "Accounts.providers.xuexitong.login_with_password",
+            "Capabilities.Accounts.providers.xuexitong.login_with_password",
             return_value=object(),
         ) as login, patch(
-            "Accounts.providers.xuexitong.save_session_to_cookies_file"
+            "Capabilities.Accounts.providers.xuexitong.save_session_to_cookies_file"
         ) as save:
             result = self.make().start("password", username="u", password="p")
         self.assertEqual(result, {"ok": True, "error": None})
@@ -156,9 +155,9 @@ class AcademicProviderTest(ProviderCase):
         provider = AcademicProvider(self.vault)
         session = FakeHttpLoginSession()
         with patch(
-            "Accounts.providers.academic.login_via_http", return_value=session
+            "Capabilities.Accounts.providers.academic.login_via_http", return_value=session
         ) as login, patch(
-            "Accounts.providers.academic.save_session_cookies", return_value=3
+            "Capabilities.Accounts.providers.academic.save_session_cookies", return_value=3
         ) as save, patch.object(
             DpapiStore, "save"
         ) as dpapi_save:
@@ -182,9 +181,9 @@ class AcademicProviderTest(ProviderCase):
         provider = AcademicProvider(self.vault)
         session = FakeHttpLoginSession()
         with patch(
-            "Accounts.providers.academic.login_via_http", return_value=session
+            "Capabilities.Accounts.providers.academic.login_via_http", return_value=session
         ) as login, patch(
-            "Accounts.providers.academic.save_session_cookies", return_value=1
+            "Capabilities.Accounts.providers.academic.save_session_cookies", return_value=1
         ), patch.object(
             DpapiStore, "load", return_value=("20230001", "secret")
         ):
@@ -204,7 +203,7 @@ class AcademicProviderTest(ProviderCase):
 
     def test_http_login_maps_rejected_to_auth_required(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciLoginRejected("用户名或密码错误"),
         ), patch.object(DpapiStore, "save"):
             with self.assertRaises(AuthRequired) as ctx:
@@ -215,7 +214,7 @@ class AcademicProviderTest(ProviderCase):
 
     def test_http_login_maps_captcha_to_config_error(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciCaptchaRequired("要求验证码"),
         ), patch.object(DpapiStore, "save"):
             with self.assertRaises(ConfigError) as ctx:
@@ -226,7 +225,7 @@ class AcademicProviderTest(ProviderCase):
 
     def test_http_login_maps_network_to_upstream(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciRequestError("timeout"),
         ), patch.object(DpapiStore, "save"):
             with self.assertRaises(UpstreamError):
@@ -237,9 +236,9 @@ class AcademicProviderTest(ProviderCase):
     def test_http_login_maps_cookie_save_failure_to_upstream(self):
         session = FakeHttpLoginSession()
         with patch(
-            "Accounts.providers.academic.login_via_http", return_value=session
+            "Capabilities.Accounts.providers.academic.login_via_http", return_value=session
         ), patch(
-            "Accounts.providers.academic.save_session_cookies",
+            "Capabilities.Accounts.providers.academic.save_session_cookies",
             side_effect=JwciHttpLoginError("登录会话没有可保存的 Cookie"),
         ), patch.object(DpapiStore, "save"):
             with self.assertRaises(UpstreamError) as ctx:
@@ -273,7 +272,7 @@ class WecomProviderTest(ProviderCase):
     def _start(self, provider: WecomProvider, session=None) -> str:
         context = {"session": session or FakeRequestsSession()}
         with patch(
-            "Accounts.providers.wecom.prepare_qr_login",
+            "Capabilities.Accounts.providers.wecom.prepare_qr_login",
             return_value=(context, b"\x89PNG-fake"),
         ):
             return provider.start("qr")["token"]
@@ -288,7 +287,7 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         context = {"session": FakeRequestsSession()}
         with patch(
-            "Accounts.providers.wecom.prepare_qr_login",
+            "Capabilities.Accounts.providers.wecom.prepare_qr_login",
             return_value=(context, b"\x89PNG-fake"),
         ):
             result = provider.start("qr")
@@ -305,7 +304,7 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         token = self._start(provider)
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "waiting", "message": "请用企业微信扫码…"},
         ):
             result = provider.poll(token)
@@ -313,7 +312,7 @@ class WecomProviderTest(ProviderCase):
         self.assertFalse(result["done"])
         self.assertIn("扫码", result["message"])
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "scanned", "message": "已扫码，请在手机上确认…"},
         ):
             result = provider.poll(token)
@@ -324,7 +323,7 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         token = self._start(provider)
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "expired", "message": "二维码已失效，请重新获取。"},
         ):
             result = provider.poll(token)
@@ -337,7 +336,7 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         token = self._start(provider)
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             side_effect=ZxLoginError("网络不通"),
         ):
             with self.assertRaises(UpstreamError):
@@ -347,10 +346,10 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         token = self._start(provider)
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "success", "auth_code": "code-1"},
         ), patch(
-            "Accounts.providers.wecom.complete_login",
+            "Capabilities.Accounts.providers.wecom.complete_login",
             return_value={"token_saved": True, "cookie_count": 3},
         ) as complete:
             result = provider.poll(token)
@@ -371,10 +370,10 @@ class WecomProviderTest(ProviderCase):
         provider = self.make()
         token = self._start(provider)
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "success", "auth_code": "code-1"},
         ), patch(
-            "Accounts.providers.wecom.complete_login",
+            "Capabilities.Accounts.providers.wecom.complete_login",
             side_effect=ZxLoginError("学校回调失败"),
         ):
             result = provider.poll(token)
@@ -385,7 +384,7 @@ class WecomProviderTest(ProviderCase):
     def test_refresh_calls_library_with_vault_paths(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.wecom.refresh_login",
+            "Capabilities.Accounts.providers.wecom.refresh_login",
             return_value={"token_saved": True, "cookie_refreshed": True},
         ) as refresh:
             result = provider.refresh()
@@ -403,7 +402,7 @@ class WecomProviderTest(ProviderCase):
     def test_refresh_failure_maps_to_auth_required(self):
         provider = self.make()
         with patch(
-            "Accounts.providers.wecom.refresh_login",
+            "Capabilities.Accounts.providers.wecom.refresh_login",
             side_effect=ZxLoginError("登录会话已失效，请扫码更新。"),
         ):
             with self.assertRaises(AuthRequired) as ctx:

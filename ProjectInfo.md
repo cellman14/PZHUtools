@@ -11,35 +11,40 @@
 
 ## 子实例
 - `App/` → AppModuleSpaceDirectory `App`（应用根，不是 Module）
-  - Module `Core`：配置（ServerConfig/Paths/Plugins）、网络（Http/Origin）、异常、工具
-  - Module `Accounts`：账号模型、Vault/CookieStore/DPAPI、登录会话、三个 provider、Manager
-  - Module `Data`：学习通/教务/智行只读门面与统一错误映射
-  - Module `Plugin`：稳定插件契约（base）与四个内置插件 dashboard/feed/schedule/news
+  - Module `Kernel`：配置（ServerConfig/Paths/Plugins）、网络（Http/Origin）、异常、工具
+  - Module `Adapters`：四个上游库 chaoxing/jwci/zx/pzhunews，各只经 `Src/Boot/*Boot.py` 入站
+  - Module `Capabilities`：`Accounts`（账号模型、Vault/CookieStore/DPAPI、会话、provider、Manager）、
+    `Data`（学习通/教务/智行只读门面与统一错误映射）
+  - Module `Runtime`：工具运行时契约（Manifest/Context/Plugin/Loader/Factory）
+  - Module `Plugin`：四个内置插件 dashboard/feed/schedule/news
   - `Main.py`：唯一入口（启动看板；智行 token 走看板扫码/免扫码刷新）
   - `App/ModuleInfo.md`：App 实际建立的实例摘要
-- `Library/chaoxing/` → LibraryModuleSpace / ModuleDirectory `chaoxing`（学习通库；迁移自 chaoxingtodo）
-- `Library/jwci/` → LibraryModuleSpace / ModuleDirectory `jwci`（教务库）
-- `Library/pzhunews/` → LibraryModuleSpace / ModuleDirectory `pzhunews`（校园公告/要闻库）
-- `Library/zx/` → LibraryModuleSpace / ModuleDirectory `zx`（智行校园课表与登录库）
+- `App/Adapters/chaoxing/` → ModuleDirectory `chaoxing`（学习通库；迁移自 chaoxingtodo）
+- `App/Adapters/jwci/` → ModuleDirectory `jwci`（教务库）
+- `App/Adapters/pzhunews/` → ModuleDirectory `pzhunews`（校园公告/要闻库）
+- `App/Adapters/zx/` → ModuleDirectory `zx`（智行校园课表与登录库）
 - `Docs/` → PZHUtoolsDocsDirectory（Tutorial/HowTo/Reference/Explanation/api）
 - `Tests/` → 项目测试目录（unittest；Core/Accounts/Data/Plugin/Web）
 - `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
 
 ## 当前实现状态
+- 2026-12-07 P0.1 目录重排完成：`Core`→`Kernel`、`Library/*`→`Adapters/*`、
+  `Accounts`/`Data`→`Capabilities/`、`Plugin/base`→`Runtime/`；导入路径、
+  `PZHUtools.spec` 的 `pathex`/`hiddenimports`、依赖边界测试同步；351 tests OK。
 - 2026-12-05 插件化重构落地：`App/Core`、`App/Accounts`、`App/Data`、`App/Plugin/base`
   与四个插件可用；旧 `App/pzhutools` 已删除；新增 `Library/zx` 与
   `Library/jwci/Src/Boot/JwciBoot.py`；`Library/chaoxing/paths.py` 与
   `Library/jwci/credentials.py` 已上收/迁出；323 tests OK。
-- 2026-12-06 智行校园改为看板扫码（`Library/zx/qr_login.py` 纯 HTTP 二维码与
+- 2026-12-06 智行校园改为看板扫码（`App/Adapters/zx/qr_login.py` 纯 HTTP 二维码与
   扫码状态、回调写 Cookie；token 从回调链 HTML 提取）；336 tests OK。
 - 2026-12-06 智行免扫码刷新：门户 SSO（`RedirectWithUserInfo` → `SsoUrl`，
   `encryptString` XOR+base64url）用有效 Cookie 换发 token 并滚动 Cookie；
   新增 `refresh_login`、`POST /api/zx/refresh` 与前端「免扫码刷新」；341 tests OK。
 - 2026-12-06 测试目录从 `App/Test/` 移至项目根 `Tests/`，与源码分离；339 tests OK。
-- 2026-12-06 教务登录纯 HTTP 化并移除 Selenium 回退：删除 `Library/jwci/browser_login.py`、
+- 2026-12-06 教务登录纯 HTTP 化并移除 Selenium 回退：删除 `App/Adapters/jwci/browser_login.py`、
   `jwci_browser_profile` 槽位与 `/api/jwci/login/start|poll` 路由，provider 只保留
   `http`，`requirements.txt` 移除 selenium；348 tests OK。
-- 运行入口：`App/Main.py` → `Accounts.Manager` + `DataSources` → `Plugin.base.create_app`
+- 运行入口：`App/Main.py` → `Capabilities.Accounts.Manager` + `Capabilities.Data.DataSources` → `Runtime.create_app`
   自动发现插件 → 本地看板 `127.0.0.1:8768`。
 - 维护文档：`Docs/Reference/CurrentStatus.md`（架构与接口）、
   `Docs/Reference/SystemRequirements.md`（需求积累）、
@@ -47,7 +52,7 @@
   `Docs/HowTo/编写与分享插件.md`（插件开发）、`Docs/Explanation/迁移与回退取舍.md`（取舍）。
 
 ## 运行数据
-- 凭据：`App/Accounts/storage/vault/`（Cookie、token、DPAPI 密文）。
+- 凭据：`App/Capabilities/Accounts/storage/vault/`（Cookie、token、DPAPI 密文）。
 - 插件数据：`App/Plugin/<key>/storage/`（Feed 分片/事件、公告归档、课表缓存，可重建）。
 - 二者均 gitignore；设置 `PZHUTOOLS_DATA_DIR` 后统一落到 `$DIR/vault/` 与
   `$DIR/plugins/<key>/`。

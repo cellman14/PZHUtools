@@ -10,13 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from chaoxing.courses import Course, course_module_url  # noqa: E402
-from Core.exceptions import AuthRequired, UpstreamError  # noqa: E402
+from Adapters.chaoxing.courses import Course, course_module_url  # noqa: E402
+from Kernel.exceptions import AuthRequired, UpstreamError  # noqa: E402
 from Tests.support import AppTestBase  # noqa: E402
 
 COURSES = [

@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from Core.utils.AtomicWrite import atomic_replace, atomic_write_text  # noqa: F401  (re-export: 既有导入方)
+from Kernel.utils.AtomicWrite import atomic_replace, atomic_write_text  # noqa: F401  (re-export: 既有导入方)
 
 from .FeedItem import FeedItem, validate
 from .FeedLifecycle import (

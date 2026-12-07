@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from Plugin.base import Plugin
+from Runtime import Plugin
 
 
 class DashboardPlugin(Plugin):

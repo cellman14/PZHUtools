@@ -9,17 +9,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Core.exceptions import AuthRequired, UpstreamError  # noqa: E402
-from Data.wecom import WecomSource  # noqa: E402
-from zx.Src.Boot.ZxBoot import ZxAuthError, ZxScheduleError  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Kernel.exceptions import AuthRequired, UpstreamError  # noqa: E402
+from Capabilities.Data.wecom import WecomSource  # noqa: E402
+from Adapters.zx.Src.Boot.ZxBoot import ZxAuthError, ZxScheduleError  # noqa: E402
 
-MODULE = "Data.wecom.WecomSource"
+MODULE = "Capabilities.Data.wecom.WecomSource"
 
 
 class WecomSourceTest(unittest.TestCase):

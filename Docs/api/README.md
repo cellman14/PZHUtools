@@ -2,7 +2,7 @@
 
 本目录记录 PZHUtools 依赖的全部校外/校内站点接口。内容来自对页面与
 请求的逆向分析，**没有官方承诺、随时可能改版**；文档与代码冲突时以
-`Library/` 下的实现为准，并回来更新本文。
+`App/Adapters/` 下的实现为准，并回来更新本文。
 
 ## 覆盖范围
 
@@ -17,7 +17,7 @@
 
 - 全部请求为普通 HTTP/HTTPS；没有官方 SDK、没有版本号、没有 CORS 承诺。
 - 时间：上游多为本地时间字符串（北京时区，无时区后缀）；本项目统一转成
-  ISO 字符串或毫秒时间戳，转换点在各 `Library/` 解析器。
+  ISO 字符串或毫秒时间戳，转换点在各 `App/Adapters/` 解析器。
 - 编码：页面多为 UTF-8；教务站点按响应 `apparent_encoding` 解码。
 - 鉴权失败判定：
   - 学习通：`backclazzdata` 返回非 200、非 JSON 或 `result != 1`；
@@ -28,7 +28,7 @@
 ## 使用与验证方式
 
 1. 浏览器打开目标页面 → DevTools「网络」面板复现请求（保留请求头与表单）。
-2. 在 `Library/` 对应模块里找到同一端点，确认参数、字段与失败分支一致。
+2. 在 `App/Adapters/` 对应模块里找到同一端点，确认参数、字段与失败分支一致。
 3. 用占位值或测试账号验证；**不得**把真实 Cookie/token/学号写进文档、提交或截图。
 4. 上游改版时，先修解析器与失败判定，再更新本目录的端点表。
 
@@ -40,7 +40,7 @@
 
 ## 相关实现位置
 
-- 学习通：`Library/chaoxing/`（唯一入站面 `Src/Boot/ChaoxingBoot.py`）
-- 教务：`Library/jwci/`（`Src/Boot/JwciBoot.py`）
-- 智行：`Library/zx/`（`Src/Boot/ZxBoot.py`）
-- 公告：`Library/pzhunews/`（`Src/Boot/PzhuNewsBoot.py`）
+- 学习通：`App/Adapters/chaoxing/`（唯一入站面 `Src/Boot/ChaoxingBoot.py`）
+- 教务：`App/Adapters/jwci/`（`Src/Boot/JwciBoot.py`）
+- 智行：`App/Adapters/zx/`（`Src/Boot/ZxBoot.py`）
+- 公告：`App/Adapters/pzhunews/`（`Src/Boot/PzhuNewsBoot.py`）

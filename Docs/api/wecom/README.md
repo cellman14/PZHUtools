@@ -1,6 +1,6 @@
 # 企业微信 → 智行校园（zx.pzhu.cn）接口逆向说明
 
-实现：`Library/zx/`；App 侧通过 `Src/Boot/ZxBoot.py` 入站，Accounts 的
+实现：`App/Adapters/zx/`；App 侧通过 `Src/Boot/ZxBoot.py` 入站，Accounts 的
 wecom provider 负责扫码与免扫码刷新，Data 的 wecom 门面负责读取。
 
 ## 链路概览

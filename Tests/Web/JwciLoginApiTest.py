@@ -7,14 +7,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for _path in (APP, LIBRARY):
+for _path in (APP,):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from Accounts.models.Credential import slot  # noqa: E402
-from Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
-from jwci.Src.Boot.JwciBoot import (  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
+from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     JwciCaptchaRequired,
     JwciLoginRejected,
     JwciRequestError,
@@ -34,9 +33,9 @@ class JwciHttpLoginApiTest(AppTestBase):
     def test_success_reports_done_and_saves_cookies(self):
         session = FakeHttpSession()
         with patch(
-            "Accounts.providers.academic.login_via_http", return_value=session
+            "Capabilities.Accounts.providers.academic.login_via_http", return_value=session
         ), patch(
-            "Accounts.providers.academic.save_session_cookies", return_value=2
+            "Capabilities.Accounts.providers.academic.save_session_cookies", return_value=2
         ) as save, patch.object(
             DpapiStore, "save"
         ):
@@ -63,7 +62,7 @@ class JwciHttpLoginApiTest(AppTestBase):
 
     def test_rejected_credentials_401(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciLoginRejected("用户名或密码错误"),
         ), patch.object(DpapiStore, "save"):
             response = self.client.post(
@@ -75,7 +74,7 @@ class JwciHttpLoginApiTest(AppTestBase):
 
     def test_captcha_is_400(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciCaptchaRequired("要求验证码"),
         ), patch.object(DpapiStore, "save"):
             response = self.client.post(
@@ -87,7 +86,7 @@ class JwciHttpLoginApiTest(AppTestBase):
 
     def test_network_error_502(self):
         with patch(
-            "Accounts.providers.academic.login_via_http",
+            "Capabilities.Accounts.providers.academic.login_via_http",
             side_effect=JwciRequestError("timeout"),
         ), patch.object(DpapiStore, "save"):
             response = self.client.post(

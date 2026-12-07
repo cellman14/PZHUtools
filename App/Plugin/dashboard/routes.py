@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from flask import Blueprint, request, send_from_directory
 
-from Core.exceptions import AppError, AuthRequired, ConfigError
-from Core.utils.WallClock import now_stamp
-from Plugin.base import json_response
+from Kernel.exceptions import AppError, AuthRequired, ConfigError
+from Kernel.utils.WallClock import now_stamp
+from Runtime import json_response
 
 
 def build_blueprint(plugin) -> Blueprint:

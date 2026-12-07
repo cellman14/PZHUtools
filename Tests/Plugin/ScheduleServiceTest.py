@@ -12,17 +12,16 @@ from dataclasses import asdict
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from Tests.support import plugin_module  # noqa: E402
 
 sched = plugin_module("schedule", "ScheduleService")
-from Core.config.ServerConfig import ZX_CACHE_FILE_NAME  # noqa: E402
-from Core.exceptions import ConfigError, UpstreamError  # noqa: E402
-from jwci.Src.Boot.JwciBoot import ExperimentalSession, TheoryCourse  # noqa: E402
+from Kernel.config.ServerConfig import ZX_CACHE_FILE_NAME  # noqa: E402
+from Kernel.exceptions import ConfigError, UpstreamError  # noqa: E402
+from Adapters.jwci.Src.Boot.JwciBoot import ExperimentalSession, TheoryCourse  # noqa: E402
 
 SEMESTER = "2025-2026-2"
 

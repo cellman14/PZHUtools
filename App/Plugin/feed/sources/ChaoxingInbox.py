@@ -4,7 +4,7 @@
 unread 变化走 FeedStore 状态白名单自然更新（unread→read 只是状态刷新，
 不产生新条目，也不发事件——收件箱的"检测"由待办源负责，这里只做归档）。
 
-登录失效 / 上游失败由 Data 门面抛 Core 异常 → 源健康态记错 + 退避，
+登录失效 / 上游失败由 Data 门面抛 Kernel 异常 → 源健康态记错 + 退避，
 不影响其他源。
 """
 from __future__ import annotations

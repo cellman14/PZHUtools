@@ -9,14 +9,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 import requests  # noqa: E402
 
-from jwci.http_login import (  # noqa: E402
+from Adapters.jwci.http_login import (  # noqa: E402
     JwciCaptchaRequired,
     JwciHttpLoginError,
     JwciLoginRejected,
@@ -24,7 +23,7 @@ from jwci.http_login import (  # noqa: E402
     login_via_http,
     save_session_cookies,
 )
-from jwci.client import JwciRequestError  # noqa: E402
+from Adapters.jwci.client import JwciRequestError  # noqa: E402
 
 LOGIN_PAGE = '<html><input id="userAccount"><a id="btn-login">登录</a></html>'
 AUTH_PAGE = "<html>学期理论课表</html>"
@@ -139,7 +138,7 @@ class LoginViaHttpTest(unittest.TestCase):
 
     def test_failure_closes_owned_session(self):
         session = FakeSession([LOGIN_PAGE], '<font id="showMsg">用户名或密码错误</font>')
-        with patch("jwci.http_login.requests.Session", return_value=session):
+        with patch("Adapters.jwci.http_login.requests.Session", return_value=session):
             with self.assertRaises(JwciLoginRejected):
                 login_via_http("20230001", "wrong")
         self.assertTrue(session.closed)

@@ -10,15 +10,14 @@ from pathlib import Path
 from unittest import mock
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for path in (APP, LIBRARY):
+for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from Accounts.Manager import AccountManager  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Data import DataSources  # noqa: E402
-from Plugin.base import create_app, get_manager  # noqa: E402
+from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Capabilities.Data import DataSources  # noqa: E402
+from Runtime import create_app, get_manager  # noqa: E402
 
 LEGACY_ROUTES = {
     ("/", "GET"),

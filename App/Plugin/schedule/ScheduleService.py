@@ -12,20 +12,20 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from Core.config.ServerConfig import (
+from Kernel.config.ServerConfig import (
     JWCI_CACHE_FILE_NAME,
     ZX_CACHE_FILE_NAME,
 )
-from Core.exceptions import AppError, ConfigError
-from Core.utils.AtomicWrite import atomic_write_text
-from jwci.Src.Boot.JwciBoot import (
+from Kernel.exceptions import AppError, ConfigError
+from Kernel.utils.AtomicWrite import atomic_write_text
+from Adapters.jwci.Src.Boot.JwciBoot import (
     ExperimentalSession,
     JwciParseError,
     TheoryCourse,
     expand_daily_schedule,
     parse_week_numbers,
 )
-from zx.Src.Boot.ZxBoot import period_fields, period_slots
+from Adapters.zx.Src.Boot.ZxBoot import period_fields, period_slots
 
 _cache_lock = threading.Lock()
 

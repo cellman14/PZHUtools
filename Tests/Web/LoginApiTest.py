@@ -15,9 +15,9 @@ if str(APP) not in sys.path:
 
 import requests  # noqa: E402
 
-import Accounts.providers.xuexitong as xuexitong_module  # noqa: E402
-from Accounts.models.Credential import slot  # noqa: E402
-from chaoxing.Src.Boot.ChaoxingBoot import SessionError  # noqa: E402
+import Capabilities.Accounts.providers.xuexitong as xuexitong_module  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Adapters.chaoxing.Src.Boot.ChaoxingBoot import SessionError  # noqa: E402
 from Tests.support import AppTestBase  # noqa: E402
 
 XUEXITONG_COOKIES = slot("xuexitong", "cookies")

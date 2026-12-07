@@ -11,10 +11,10 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Accounts.models.Credential import slot  # noqa: E402
-from Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
-from Accounts.storage.Vault import Vault  # noqa: E402
-from Core.exceptions import ConfigError  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.storage.DpapiStore import DpapiStore  # noqa: E402
+from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Kernel.exceptions import ConfigError  # noqa: E402
 
 
 class DpapiStoreTest(unittest.TestCase):

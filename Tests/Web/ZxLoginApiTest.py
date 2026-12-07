@@ -10,14 +10,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
-LIBRARY = APP.parent / "Library"
-for _path in (APP, LIBRARY):
+for _path in (APP,):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
+from Adapters.zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
 
-from Accounts.models.Credential import slot  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Tests.support import AppTestBase  # noqa: E402
 
 ZX_TOKEN = slot("wecom", "token")
@@ -39,7 +38,7 @@ class ZxLoginApiTest(AppTestBase):
     def _start(self, session=None) -> dict:
         context = {"session": session or FakeSession()}
         with patch(
-            "Accounts.providers.wecom.prepare_qr_login",
+            "Capabilities.Accounts.providers.wecom.prepare_qr_login",
             return_value=(context, b"\x89PNG-fake"),
         ):
             response = self.client.post("/api/zx/qr/start")
@@ -54,7 +53,7 @@ class ZxLoginApiTest(AppTestBase):
 
     def test_start_failure_returns_500(self):
         with patch(
-            "Accounts.providers.wecom.prepare_qr_login",
+            "Capabilities.Accounts.providers.wecom.prepare_qr_login",
             side_effect=ZxLoginError("连不上企业微信登录页"),
         ):
             response = self.client.post("/api/zx/qr/start")
@@ -70,7 +69,7 @@ class ZxLoginApiTest(AppTestBase):
     def test_poll_waiting(self):
         token = self._start()["token"]
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "waiting", "message": "请用企业微信扫码…"},
         ):
             response = self.client.get(f"/api/zx/qr/poll?token={token}")
@@ -83,10 +82,10 @@ class ZxLoginApiTest(AppTestBase):
         session = FakeSession()
         token = self._start(session)["token"]
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "success", "auth_code": "code-1"},
         ), patch(
-            "Accounts.providers.wecom.complete_login",
+            "Capabilities.Accounts.providers.wecom.complete_login",
             return_value={"token_saved": True, "cookie_count": 2},
         ) as complete:
             response = self.client.get(f"/api/zx/qr/poll?token={token}")
@@ -100,7 +99,7 @@ class ZxLoginApiTest(AppTestBase):
     def test_poll_expired_stops_session(self):
         token = self._start()["token"]
         with patch(
-            "Accounts.providers.wecom.poll_qr_login_once",
+            "Capabilities.Accounts.providers.wecom.poll_qr_login_once",
             return_value={"state": "expired", "message": "二维码已失效，请重新获取。"},
         ):
             response = self.client.get(f"/api/zx/qr/poll?token={token}")
@@ -123,7 +122,7 @@ class ZxLoginApiTest(AppTestBase):
 
     def test_refresh_success_reports_cookie_rollover(self):
         with patch(
-            "Accounts.providers.wecom.refresh_login",
+            "Capabilities.Accounts.providers.wecom.refresh_login",
             return_value={"token_saved": True, "cookie_refreshed": True},
         ) as refresh:
             response = self.client.post("/api/zx/refresh")
@@ -142,7 +141,7 @@ class ZxLoginApiTest(AppTestBase):
 
     def test_refresh_session_expired_returns_401(self):
         with patch(
-            "Accounts.providers.wecom.refresh_login",
+            "Capabilities.Accounts.providers.wecom.refresh_login",
             side_effect=ZxLoginError("登录会话已失效，无法免扫码刷新，请扫码更新。"),
         ):
             response = self.client.post("/api/zx/refresh")

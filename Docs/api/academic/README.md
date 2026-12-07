@@ -1,6 +1,6 @@
 # 教务系统（jwci.pzhu.cn）接口逆向说明
 
-实现：`Library/jwci/`；App 侧通过 `Library/jwci/Src/Boot/JwciBoot.py` 入站。
+实现：`App/Adapters/jwci/`；App 侧通过 `App/Adapters/jwci/Src/Boot/JwciBoot.py` 入站。
 教务系统是内网 HTTP 站点（`http://jwci.pzhu.cn`），没有公开 API 文档。
 
 本文概述登录、Cookie 语义与数据能力；端点参数与实测记录见

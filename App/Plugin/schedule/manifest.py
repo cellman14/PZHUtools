@@ -1,5 +1,5 @@
 """schedule 插件清单。解析辅助（大节表、周次展开）来自 jwci/zx 库。"""
-from Plugin.base import PluginManifest
+from Runtime import PluginManifest
 
 MANIFEST = PluginManifest(
     key="schedule",

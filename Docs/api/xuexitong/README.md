@@ -1,6 +1,6 @@
 # 学习通（超星）接口逆向说明
 
-实现：`Library/chaoxing/`；App 侧通过 `Src/Boot/ChaoxingBoot.py` 入站。
+实现：`App/Adapters/chaoxing/`；App 侧通过 `Src/Boot/ChaoxingBoot.py` 入站。
 本文只描述读取类接口与登录；不涉及发消息、交作业、考试作答等写操作。
 
 ## 站点与职责
@@ -34,7 +34,7 @@
 1. `GET https://passport2.chaoxing.com/login` 建立会话（同时取 Cookie）。
 2. `POST https://passport2.chaoxing.com/fanyalogin`（表单）：
    `fid=-1`、`uname`、`password` 均为 AES-128-CBC 加密后的 Base64；
-   传输密钥固定在前端脚本中（实现见 `Library/chaoxing/password_login.py`
+   传输密钥固定在前端脚本中（实现见 `App/Adapters/chaoxing/password_login.py`
    的 `TRANSFER_KEY`），加密后 `t=true`、`forbidotherlogin=0`、`validate=""` 等。
 3. 响应 JSON `status` 为真表示通过；`msg2`/`mes`/`message` 为失败原因。
    部分账号会要求验证码/二次验证，此时 `status` 报错或后续课程接口校验失败，

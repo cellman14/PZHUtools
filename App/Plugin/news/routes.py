@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, request
 
-from Plugin.base import json_response
+from Runtime import json_response
 
 from .PzhuNewsImport import channel_specs
 

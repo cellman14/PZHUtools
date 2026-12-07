@@ -5,15 +5,15 @@ ROOT = Path(SPECPATH).resolve()
 
 a = Analysis(
     [str(ROOT / "App" / "Main.py")],
-    pathex=[str(ROOT / "App"), str(ROOT / "Library")],
+    pathex=[str(ROOT / "App")],
     binaries=[],
     datas=[],
     hiddenimports=[
-        "Core.utils.WallClock",
-        "chaoxing.Src.Boot.ChaoxingBoot",
-        "jwci.Src.Boot.JwciBoot",
-        "pzhunews.Src.Boot.PzhuNewsBoot",
-        "zx.Src.Boot.ZxBoot",
+        "Kernel.utils.WallClock",
+        "Adapters.chaoxing.Src.Boot.ChaoxingBoot",
+        "Adapters.jwci.Src.Boot.JwciBoot",
+        "Adapters.pzhunews.Src.Boot.PzhuNewsBoot",
+        "Adapters.zx.Src.Boot.ZxBoot",
     ],
     hookspath=[],
     hooksconfig={},

@@ -54,7 +54,7 @@ class InboxSourceTest(unittest.TestCase):
 
     def test_upstream_error_propagates(self):
         """门面异常原样抛出，由 FeedPoller 记为该源失败并退避（不吞、不包装）。"""
-        from Core.exceptions import UpstreamError
+        from Kernel.exceptions import UpstreamError
 
         def boom():
             raise UpstreamError("收件箱读取失败：网络断了")
