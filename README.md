@@ -40,6 +40,18 @@ python Main.py
 
 浏览器打开 `http://127.0.0.1:8768`，在「连接管理」页完成学习通扫码、教务登录与智行 token 获取。
 
+## Android 客户端
+
+`PzhuToolsApp/` 提供基于 Jetpack Compose + Miuix 的 Android 客户端，通过 HTTP 读取本机看板数据：
+
+```bash
+cd PzhuToolsApp
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+模拟器默认连接 `http://10.0.2.2:8768`；真机 USB 调试可执行 `adb reverse tcp:8768 tcp:8768`，再把客户端地址改为 `http://127.0.0.1:8768`。详细说明见 `PzhuToolsApp/README.md`。
+
 ## 升级说明
 
 从旧版本（Selenium 教务登录时期）升级无需重新登录：vault 中的 Cookie/密码槽位文件名未变，
@@ -57,6 +69,7 @@ App/                 应用根（唯一入口 Main.py）
 Library/             逆向实现（chaoxing / jwci / pzhunews / zx），不运行、不持路由
 Tests/               unittest 套件（348 项）
 Docs/                api（外源接口逆向文档）、HowTo、Reference、Explanation
+PzhuToolsApp/        Android 客户端（Jetpack Compose + Miuix）
 ```
 
 ## 文档
