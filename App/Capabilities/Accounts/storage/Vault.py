@@ -5,9 +5,9 @@ from datetime import datetime
 from pathlib import Path
 
 from Capabilities.Accounts.models.Credential import CredentialSlot, CredentialState
-from Kernel.config import Paths
-from Kernel.utils.AtomicWrite import atomic_write_bytes
-from Kernel.utils.Json import read_json, write_json
+from Kernel import Paths
+from Kernel.AtomicWrite import atomic_write_bytes
+from Kernel.Json import read_json, write_json
 
 _DEFAULT_METHODS = {"password": "dpapi"}
 

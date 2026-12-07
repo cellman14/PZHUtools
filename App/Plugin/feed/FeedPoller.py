@@ -10,16 +10,20 @@
 """
 from __future__ import annotations
 
-import sys
 import threading
 import time
 from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from Kernel.Log import get_logger
+
 from .FeedEventLog import FeedEventLog
 from .FeedSourceRegistry import MODE_PULL, FeedSourceRegistry, SourceSpec
 from .FeedStore import FeedStore
+
+
+_log = get_logger("plugin.feed", tool_id="feed")
 
 
 class PollError(Exception):
@@ -73,7 +77,7 @@ class FeedPoller:
                 self.run_due(now)
                 self._daily_maintenance(now)
             except Exception as exc:  # noqa: BLE001 - 调度循环兜底
-                print(f"[feed] poller tick 出错: {exc}", file=sys.stderr)
+                _log.exception("feed_poller_tick_failed")
             self._stop.wait(self._tick)
 
     # ── 拉取 ──────────────────────────────────────────────────────
@@ -165,4 +169,4 @@ class FeedPoller:
                                     summary=f"已移入 trash: {filename}",
                                     ts_ms=int(now_sec * 1000))
         except Exception as exc:  # noqa: BLE001 - 维护失败不影响拉取循环
-            print(f"[feed] 清除任务出错: {exc}", file=sys.stderr)
+            _log.exception("feed_purge_failed")

@@ -114,7 +114,9 @@ HTTP 入口仍在 `App/Runtime/Factory.py`，内置功能仍在 `App/Plugin/`。
 - 模块命名沿用存量风格：`App/` 内使用 PascalCase 文件名（如 `FeedStore.py`）；工具目录使用 kebab-case（如 `todo-digest/`），工具内模块使用 snake_case。
 - 导入一律使用绝对路径，从 `App` 根开始。
 - 禁止裸 `except`；异常必须有类型，并在 Shell 层映射为 HTTP 状态。
-- 日志使用结构化字段，必须带 `tool_id` 或 `component`。
+- 日志使用结构化字段，必须带 `tool_id` 或 `component`；统一走
+  `Kernel.Log.get_logger(component, tool_id=...)`，不要用 `print` 或裸 `logging.getLogger`。
+  字段名命中 cookie / token / password / secret / credential / authorization 时自动脱敏。
 - 不引入新的运行时依赖，除非在设计中说明理由并获得确认。
 - 不提交生成物：`build/`、`dist/`、`__pycache__`、`node_modules/`、`vault/`、工具运行数据。
 

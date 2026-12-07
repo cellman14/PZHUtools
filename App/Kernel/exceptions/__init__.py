@@ -49,4 +49,18 @@ class PluginError(AppError):
     code = "plugin_error"
 
 
-__all__ = ["AppError", "AuthRequired", "UpstreamError", "ConfigError", "PluginError"]
+class MigrationError(AppError):
+    """数据库迁移失败：结构升级或旧数据导入未完成，已回滚到迁移前状态。"""
+
+    status = 500
+    code = "migration_error"
+
+
+__all__ = [
+    "AppError",
+    "AuthRequired",
+    "UpstreamError",
+    "ConfigError",
+    "PluginError",
+    "MigrationError",
+]

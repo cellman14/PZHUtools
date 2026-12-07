@@ -137,17 +137,14 @@ class QueryTest(unittest.TestCase):
 
 class RobustnessTest(unittest.TestCase):
     def test_corrupt_file_degrades_to_empty(self):
-        import contextlib
-        import io
         tmp = Path(tempfile.mkdtemp())
         (tmp / "feed").mkdir()
         (tmp / "feed" / "qq_message_2026-09.json").write_text("{坏档", encoding="utf-8")
         store = FeedStore(tmp / "feed")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
+        with self.assertLogs("pzhutools.plugin.feed", level="WARNING") as captured:
             self.assertEqual(store.counts().get("qq:message"), 0)
             store.ingest(msg("n1", ts=1_750_000_000_000), now_ms=NOW)  # 落在 2025-06
-        self.assertIn("存档损坏", err.getvalue())
+        self.assertIn("feed_archive_corrupt", "\n".join(captured.output))
 
     def test_get_missing(self):
         store = FeedStore(Path(tempfile.mkdtemp()) / "feed")
@@ -193,16 +190,13 @@ class EventLogTest(unittest.TestCase):
         self.assertEqual([r["type"] for r in rows], ["todo_new2"])
 
     def test_corrupt_events_file_degrades(self):
-        import contextlib
-        import io
         (self.tmp / "feed").mkdir(parents=True, exist_ok=True)
         (self.tmp / "feed" / f"events_{month_of(NOW)}.json").write_text("not json", encoding="utf-8")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
+        with self.assertLogs("pzhutools.plugin.feed", level="WARNING") as captured:
             self.log.append("x", ts_ms=NOW)   # 坏档当空，追加仍成功
             rows = self.log.recent(limit=5, now_ms=NOW)
         self.assertEqual(rows[0]["type"], "x")
-        self.assertIn("损坏", err.getvalue())
+        self.assertIn("feed_event_archive_corrupt", "\n".join(captured.output))
 
 
 if __name__ == "__main__":

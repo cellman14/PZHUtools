@@ -2,20 +2,29 @@
 
 插件通过各自的 Blueprint 注册路由与静态目录；工厂只负责跨插件共享的
 Web 层规则，不包含任何业务路由。
+
+每个 ``/api/*`` 请求都会分配一个 ``request_id`` 并压入日志上下文，
+访问日志与业务日志因此可以按同一 id 串起来；id 不写进响应体，
+避免在未评审的情况下扩大对外契约。
 """
 from __future__ import annotations
 
 import json
+import time
+import uuid
 from pathlib import Path
 
-from flask import Flask, Response, request
+from flask import Flask, Response, g, request
 
 from Capabilities.Accounts.Manager import AccountManager
-from Kernel.network.Origin import origin_allowed, preflight_headers
 from Capabilities.Data import DataSources
+from Kernel.Log import get_logger, push, reset
+from Kernel.network.Origin import origin_allowed, preflight_headers
 from Runtime.Loader import PluginManager
 
 MANAGER_KEY = "pzhutools_plugins"
+
+_log = get_logger("shell.http")
 
 
 def json_response(data: object) -> Response:
@@ -56,6 +65,34 @@ def stop_plugins(app: Flask) -> None:
 
 
 def _install_guards(app: Flask) -> None:
+    @app.before_request
+    def _bind_request_id():
+        """为本次请求分配 request_id，压入日志上下文并记录起始时刻。"""
+        g.request_id = uuid.uuid4().hex[:12]
+        g.started_at = time.perf_counter()
+        g.log_token = push(request_id=g.request_id)
+        return None
+
+    @app.teardown_request
+    def _release_request_id(exc):  # noqa: ARG001 - Flask 固定签名
+        token = g.pop("log_token", None)
+        if token is not None:
+            reset(token)
+
+    @app.after_request
+    def _access_log(response: Response) -> Response:
+        """``/api/*`` 记一行访问日志；静态资源不记，避免刷屏。"""
+        if request.path.startswith("/api/"):
+            started = g.get("started_at")
+            _log.info(
+                "http_request",
+                method=request.method,
+                path=request.path,
+                status=response.status_code,
+                ms=round((time.perf_counter() - started) * 1000) if started else -1,
+            )
+        return response
+
     @app.before_request
     def _api_origin_guard():
         if not request.path.startswith("/api/"):
@@ -100,6 +137,7 @@ def _install_guards(app: Flask) -> None:
 
     @app.errorhandler(500)
     def _handle_500(err):
+        _log.exception("unhandled_error")
         if request.path.startswith("/api/"):
             return json_response({"ok": False, "error": f"服务内部错误：{err}"}), 500
         return err

@@ -17,7 +17,7 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
 from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Accounts.providers.base import AccountProvider
 from Capabilities.Accounts.session.SessionRegistry import SessionRegistry
-from Kernel.config.ServerConfig import QR_SESSION_TTL
+from Kernel.Config import QR_SESSION_TTL
 from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError
 
 _COOKIES = slot("xuexitong", "cookies")

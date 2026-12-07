@@ -41,3 +41,4 @@ App/Plugin/*/storage/
 data/
 Web/node_modules/
 Web/dist/
+.workbuddy-ai/

@@ -28,6 +28,10 @@
 - `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
 
 ## 当前实现状态
+- 2026-12-07 P0.2 Kernel 收口：`Config` / `Paths` / `Log` / `Clock` / `AtomicWrite`
+  平铺到 `App/Kernel/` 根下（`config/`、`utils/` 子包并入）；新增结构化日志
+  （`component` / `tool_id` / `request_id`，敏感字段脱敏）；`Paths.safe_join`
+  拒绝绝对路径、盘符与 `..` 逃逸，`plugin_storage` 已改走它；366 tests OK。
 - 2026-12-07 P0.1 目录重排完成：`Core`→`Kernel`、`Library/*`→`Adapters/*`、
   `Accounts`/`Data`→`Capabilities/`、`Plugin/base`→`Runtime/`；导入路径、
   `PZHUtools.spec` 的 `pathex`/`hiddenimports`、依赖边界测试同步；351 tests OK。

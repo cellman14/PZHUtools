@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from Kernel.utils.AtomicWrite import atomic_write_text
+from Kernel.AtomicWrite import atomic_write_text
 
 from .FeedItem import FeedItem
 from .FeedStore import FeedStore

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +14,7 @@ ROOT = APP.parent
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Kernel.config import Paths  # noqa: E402
+from Kernel import Paths  # noqa: E402
 
 
 def _no_env():
@@ -84,6 +86,39 @@ class FrozenLayoutTest(unittest.TestCase):
             self.assertEqual(Paths.web_static_dir(), ROOT / "bundle" / "web" / "static")
         with patch.object(sys, "_MEIPASS", None, create=True):
             self.assertEqual(Paths.web_static_dir(), self.base / "web" / "static")
+
+
+class SafeJoinTest(unittest.TestCase):
+    """``safe_join`` 是插件路径的唯一拼接入口，逃逸必须在这里被挡住。"""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def test_joins_under_root(self):
+        self.assertEqual(
+            Paths.safe_join(self.root, "a", "b.txt"), self.root / "a" / "b.txt"
+        )
+
+    def test_rejects_absolute_part(self):
+        with self.assertRaises(ValueError):
+            Paths.safe_join(self.root, "/etc/passwd")
+
+    def test_rejects_parent_segment(self):
+        for part in ("..", "../x", "a/../../x"):
+            with self.assertRaises(ValueError, msg=part):
+                Paths.safe_join(self.root, part)
+
+    def test_rejects_drive_qualified_part(self):
+        with self.assertRaises(ValueError):
+            Paths.safe_join(self.root, "C:/Windows")
+
+    def test_plugin_storage_uses_safe_join(self):
+        self.assertEqual(
+            Paths.plugin_storage("feed"), APP / "Plugin" / "feed" / "storage"
+        )
+        with self.assertRaises(ValueError):
+            Paths.plugin_storage("../escape")
 
 
 if __name__ == "__main__":

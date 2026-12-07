@@ -1,8 +1,9 @@
-"""墙上时钟：全项目唯一的「当前时间」取值与格式化来源。
+"""服务器时钟：全项目唯一的「当前时间」取值与格式化来源。
 
 无状态纯函数：显式输入 datetime（省略 = 本机当前时间），显式输出，
 不做 IO、不缓存、不持有时区以外的状态。
 
+- ``now()`` / ``now_ms()`` / ``now_iso()`` → 取值；
 - ``now_stamp()``  → 结构化字段，供 ``/api/time`` 消费；
 - ``format_now()`` → 一行中文文案，供日志消费。
 
@@ -12,9 +13,25 @@
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 WEEKDAY_CN = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+
+
+def now() -> datetime:
+    """本机当前时间，带本地时区。"""
+    return datetime.now().astimezone()
+
+
+def now_ms() -> int:
+    """毫秒级 Unix 时间戳（Feed/事件/缓存的时间键）。"""
+    return int(time.time() * 1000)
+
+
+def now_iso() -> str:
+    """本地时区 ISO 8601（秒级），用于落盘与日志。"""
+    return now().isoformat(timespec="seconds")
 
 
 def weekday_cn(now: datetime | None = None) -> str:

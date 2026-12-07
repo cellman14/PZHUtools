@@ -8,6 +8,9 @@ plugin_storage(key) 给出，均默认落在各自模块目录下并已被 .giti
   插件落 ``$DIR/plugins/<key>/``；设置后不再使用仓库内默认位置。
 - ``PZHUTOOLS_STATIC_DIR``：前端静态目录覆盖（开发模式）。
 frozen（PyInstaller）下环境变量不参与，数据与插件目录跟随可执行文件。
+
+拼接纪律：凡是把外部来的片段（插件 key、用户输入、上游字段）接进路径的地方，
+一律走 ``safe_join()``，不用 ``/`` 运算符裸拼。
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-_APP_DIR = Path(__file__).resolve().parents[2]  # App/Kernel/config/Paths.py → App
+_APP_DIR = Path(__file__).resolve().parents[1]  # App/Kernel/Paths.py → App
 
 
 def is_frozen() -> bool:
@@ -53,9 +56,49 @@ def plugin_root() -> Path:
     return _APP_DIR / "Plugin"
 
 
+def safe_join(root: str | Path, *parts: str | Path) -> Path:
+    """把 ``parts`` 依次拼到 ``root`` 之下，并保证结果不逃出 ``root``。
+
+    拒绝三类片段：绝对路径（含盘符与 UNC）、包含 ``..`` 段的相对路径、
+    拼接后规范化结果落在 ``root`` 之外。违规抛 ``ValueError``，不返回兜底值——
+    调用方必须知道自己的输入是坏的，而不是拿到一个被悄悄改写的路径。
+    """
+    base = Path(root).resolve()
+    for part in parts:
+        candidate = Path(part)
+        if candidate.is_absolute() or candidate.drive or candidate.root:
+            raise ValueError(f"路径片段必须是相对路径：{part!r}")
+        if ".." in candidate.parts:
+            raise ValueError(f"路径片段不允许包含 '..'：{part!r}")
+    target = base.joinpath(*parts).resolve()
+    if target != base and base not in target.parents:
+        raise ValueError(f"路径逃逸出根目录：{target} 不在 {base} 之下")
+    return target
+
+
 def _data_override() -> Path | None:
     override = os.environ.get("PZHUTOOLS_DATA_DIR")
     return Path(override).resolve() if override else None
+
+
+def data_dir() -> Path:
+    """运行数据根：``PZHUTOOLS_DATA_DIR`` → 仓库 ``data/`` → frozen 时 exe 同级 ``data/``。"""
+    if is_frozen():
+        return app_root() / "data"
+    override = _data_override()
+    if override is not None:
+        return override
+    return project_root() / "data"
+
+
+def db_path() -> Path:
+    """SQLite 单文件库位置（``data/pzhutools.db``）。"""
+    return data_dir() / "pzhutools.db"
+
+
+def backups_dir() -> Path:
+    """迁移前自动备份的落点（``data/backups/``）。"""
+    return data_dir() / "backups"
 
 
 def vault_dir() -> Path:
@@ -65,7 +108,7 @@ def vault_dir() -> Path:
     override = _data_override()
     if override is not None:
         return override / "vault"
-    return app_root() / "Capabilities" / "Accounts" / "storage" / "vault"
+    return safe_join(app_root(), "Capabilities", "Accounts", "storage", "vault")
 
 
 def plugin_storage(key: str) -> Path:
@@ -73,11 +116,11 @@ def plugin_storage(key: str) -> Path:
     if not key or key in (".", "..") or "/" in key or "\\" in key:
         raise ValueError(f"非法插件 key：{key!r}")
     if is_frozen():
-        return app_root() / "plugins" / key
+        return safe_join(app_root(), "plugins", key)
     override = _data_override()
     if override is not None:
-        return override / "plugins" / key
-    return app_root() / "Plugin" / key / "storage"
+        return safe_join(override, "plugins", key)
+    return safe_join(app_root(), "Plugin", key, "storage")
 
 
 def web_static_dir() -> Path:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from Kernel.utils.AtomicWrite import atomic_write_text
+from Kernel.AtomicWrite import atomic_write_text
 
 
 def read_json(path, default=None):

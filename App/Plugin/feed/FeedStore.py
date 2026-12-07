@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import threading
 import time
 from pathlib import Path
 
-from Kernel.utils.AtomicWrite import atomic_replace, atomic_write_text  # noqa: F401  (re-export: 既有导入方)
+from Kernel.AtomicWrite import atomic_replace, atomic_write_text  # noqa: F401  (re-export: 既有导入方)
+from Kernel.Log import get_logger
 
 from .FeedItem import FeedItem, validate
 from .FeedLifecycle import (
@@ -34,6 +34,7 @@ from .FeedLifecycle import (
 )
 
 SCHEMA_VERSION = 1
+_log = get_logger("plugin.feed", tool_id="feed")
 _SAFE_NAME = re.compile(r"[^a-z0-9_]", re.IGNORECASE)
 # "<channel>_<kind>_YYYY-MM.json"：锚定尾部月份，channel/kind 只含安全字符
 _FILE_NAME = re.compile(r"^(?P<head>[a-z0-9_]+)_(?P<month>\d{4}-\d{2})\.json$", re.IGNORECASE)
@@ -91,7 +92,7 @@ class FeedStore:
                 if not isinstance(items, list):
                     raise ValueError("items 不是列表")
             except Exception as exc:  # noqa: BLE001 - 坏档降级空，留痕
-                print(f"[feed] 存档损坏，按空处理 {name}: {exc}", file=sys.stderr)
+                _log.warning("feed_archive_corrupt", file=name, error=f"{type(exc).__name__}: {exc}")
                 continue
             bucket = st["months"].setdefault(month, {})
             for raw in items:

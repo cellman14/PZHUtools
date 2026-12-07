@@ -9,7 +9,7 @@ a = Analysis(
     binaries=[],
     datas=[],
     hiddenimports=[
-        "Kernel.utils.WallClock",
+        "Kernel.Clock",
         "Adapters.chaoxing.Src.Boot.ChaoxingBoot",
         "Adapters.jwci.Src.Boot.JwciBoot",
         "Adapters.pzhunews.Src.Boot.PzhuNewsBoot",

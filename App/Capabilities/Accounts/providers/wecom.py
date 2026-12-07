@@ -16,7 +16,7 @@ from Adapters.zx.Src.Boot.ZxBoot import (
 from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Accounts.providers.base import AccountProvider
 from Capabilities.Accounts.session.SessionRegistry import SessionRegistry
-from Kernel.config.ServerConfig import ZX_LOGIN_TTL
+from Kernel.Config import ZX_LOGIN_TTL
 from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError
 
 _TOKEN = slot("wecom", "token")

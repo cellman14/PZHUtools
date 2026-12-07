@@ -19,7 +19,7 @@ for path in (APP,):
 from Tests.support import plugin_module  # noqa: E402
 
 sched = plugin_module("schedule", "ScheduleService")
-from Kernel.config.ServerConfig import ZX_CACHE_FILE_NAME  # noqa: E402
+from Kernel.Config import ZX_CACHE_FILE_NAME  # noqa: E402
 from Kernel.exceptions import ConfigError, UpstreamError  # noqa: E402
 from Adapters.jwci.Src.Boot.JwciBoot import ExperimentalSession, TheoryCourse  # noqa: E402
 

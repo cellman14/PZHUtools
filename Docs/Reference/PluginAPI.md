@@ -103,7 +103,7 @@ class Plugin:
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `manifest` | `PluginManifest` | 本插件清单 |
-| `config` | `ModuleType` | `Kernel.config.ServerConfig` 只读常量 |
+| `config` | `ModuleType` | `Kernel.Config` 只读常量 |
 | `paths` | `PluginPaths` | 只读路径根：`app_root` / `project_root` / `library_root`；不含 vault 与插件 storage |
 | `accounts` | `AccountManager` | 登录状态与动作；不暴露 vault 路径 |
 | `data` | `DataSources` | 学习通/教务/智行只读门面 |
@@ -170,7 +170,7 @@ class Plugin:
 | `start()` 抛异常 | `failed`（`error` 前缀 `start 失败`） |
 
 单个插件失败不会阻止应用启动，也不影响其它插件。`disabled` 表示 key 在
-`Kernel/config/Plugins.py` 的 `DISABLED_PLUGINS` 中，加载器直接跳过。
+`Kernel/Config.py` 的 `DISABLED_PLUGINS` 中，加载器直接跳过。
 
 `LoadedPlugin` 记录：`key`、`directory`、`state`、`manifest`、`instance`、
 `blueprint_names`、`routes`、`error`、`started`。

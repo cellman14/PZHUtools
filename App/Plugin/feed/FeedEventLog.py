@@ -11,14 +11,15 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import threading
 import time
 from pathlib import Path
 
-from Kernel.utils.AtomicWrite import atomic_write_text
+from Kernel.AtomicWrite import atomic_write_text
+from Kernel.Log import get_logger
 
 SCHEMA_VERSION = 1
+_log = get_logger("plugin.feed", tool_id="feed")
 _EVENT_FILE = re.compile(r"^events_(\d{4}-\d{2})\.json$")
 
 
@@ -45,7 +46,8 @@ class FeedEventLog:
             if isinstance(events, list):
                 return [e for e in events if isinstance(e, dict)]
         except Exception as exc:  # noqa: BLE001 - 坏档降级空，留痕
-            print(f"[feed] 事件存档损坏，按空处理 events_{month}: {exc}", file=sys.stderr)
+            _log.warning("feed_event_archive_corrupt", file=f"events_{month}",
+                         error=f"{type(exc).__name__}: {exc}")
         return []
 
     def _write_month(self, month: str, events: list[dict]) -> None:

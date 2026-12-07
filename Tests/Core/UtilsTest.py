@@ -1,4 +1,4 @@
-"""通用工具：原子写、JSON 读写与墙上时钟。"""
+"""Kernel 通用工具：原子写、JSON 读写与服务器时钟。"""
 from __future__ import annotations
 
 import sys
@@ -11,9 +11,9 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Kernel.utils.AtomicWrite import atomic_write_text  # noqa: E402
-from Kernel.utils.Json import read_json, write_json  # noqa: E402
-from Kernel.utils.WallClock import format_now, now_stamp, weekday_cn  # noqa: E402
+from Kernel.AtomicWrite import atomic_write_text  # noqa: E402
+from Kernel.Json import read_json, write_json  # noqa: E402
+from Kernel.Clock import format_now, now, now_iso, now_ms, now_stamp, weekday_cn  # noqa: E402
 
 
 class AtomicWriteTest(unittest.TestCase):
@@ -45,7 +45,14 @@ class JsonTest(unittest.TestCase):
         self.assertEqual(read_json(bad, []), [])
 
 
-class WallClockTest(unittest.TestCase):
+class ClockTest(unittest.TestCase):
+    def test_now_helpers_agree(self):
+        stamp = now()
+        self.assertIsNotNone(stamp.tzinfo, "now() 必须带本地时区")
+        self.assertIsInstance(now_ms(), int)
+        self.assertGreater(now_ms(), 1_700_000_000_000)
+        self.assertIn("T", now_iso(), "ISO 8601 含 T 分隔符")
+
     def test_stamp_fields(self):
         stamp = now_stamp(datetime(2026, 3, 2, 8, 5, 9))
         self.assertEqual(stamp["date"], "2026-03-02")

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
-import logging
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,8 +19,9 @@ from pathlib import Path
 from flask import Blueprint, Flask
 
 from Capabilities.Accounts.Manager import AccountManager
-from Kernel.config import Paths, Plugins, ServerConfig
+from Kernel import Config, Paths
 from Kernel.exceptions import PluginError
+from Kernel.Log import get_logger
 from Capabilities.Data import DataSources
 from Runtime.Context import PluginContext, PluginPaths
 from Runtime.Manifest import PluginManifest
@@ -61,7 +61,7 @@ class PluginManager:
         self._accounts = accounts
         self._data = data
         self._root = Path(plugin_root) if plugin_root is not None else Paths.plugin_root()
-        self._disabled = disabled if disabled is not None else Plugins.DISABLED_PLUGINS
+        self._disabled = disabled if disabled is not None else Config.DISABLED_PLUGINS
         self._plugins: dict[str, LoadedPlugin] = {}
 
     # ── 发现与加载 ────────────────────────────────────────────────
@@ -86,8 +86,10 @@ class PluginManager:
 
     def _load_one(self, directory: Path) -> LoadedPlugin:
         record = LoadedPlugin(key=directory.name, directory=directory)
+        log = get_logger("runtime.loader", tool_id=record.key)
         if record.key in self._disabled:
             record.state = "disabled"
+            log.info("plugin_disabled")
             return record
         try:
             manifest = self._read_manifest(record.key, directory)
@@ -96,9 +98,11 @@ class PluginManager:
             ctx = self._build_context(manifest)
             record.instance = self._instantiate(record.key, ctx)
             record.state = "loaded"
+            log.info("plugin_loaded", version=manifest.version)
         except Exception as exc:  # noqa: BLE001 - 单插件失败不外溢
             record.state = "failed"
             record.error = f"{type(exc).__name__}: {exc}"
+            log.error("plugin_failed", error=record.error)
             _purge_modules(plugin_module_name(record.key))
         return record
 
@@ -151,7 +155,7 @@ class PluginManager:
             raise PluginError(f"插件 {manifest.key} 的存储目录不可用：{exc}") from exc
         return PluginContext(
             manifest=manifest,
-            config=ServerConfig,
+            config=Config,
             paths=PluginPaths(
                 app_root=Paths.app_root(),
                 project_root=Paths.project_root(),
@@ -160,7 +164,7 @@ class PluginManager:
             accounts=self._accounts,
             data=self._data,
             storage_dir=storage,
-            logger=logging.getLogger(f"pzhutools.plugin.{manifest.key}"),
+            logger=get_logger(f"plugin.{manifest.key}", tool_id=manifest.key),
         )
 
     @staticmethod
@@ -188,6 +192,9 @@ class PluginManager:
                 record.error = f"{type(exc).__name__}: {exc}"
                 record.blueprint_names = ()
                 record.routes = []
+                get_logger("runtime.loader", tool_id=record.key).error(
+                    "plugin_register_failed", error=record.error
+                )
 
     def _register_one(self, app: Flask, record: LoadedPlugin) -> tuple[str, ...]:
         static_bp = _static_blueprint(record)
@@ -214,6 +221,9 @@ class PluginManager:
             except Exception as exc:  # noqa: BLE001 - 启动失败只标记该插件
                 record.state = "failed"
                 record.error = f"start 失败：{type(exc).__name__}: {exc}"
+                get_logger("runtime.loader", tool_id=record.key).exception(
+                    "plugin_start_failed"
+                )
 
     def stop_all(self) -> None:
         for record in reversed(list(self._plugins.values())):
@@ -222,8 +232,8 @@ class PluginManager:
             try:
                 record.instance.stop()
             except Exception:  # noqa: BLE001 - 停止失败不影响其它插件
-                logging.getLogger(f"pzhutools.plugin.{record.key}").exception(
-                    "插件 %s 停止失败", record.key
+                get_logger(f"plugin.{record.key}", tool_id=record.key).exception(
+                    "plugin_stop_failed"
                 )
             record.started = False
 

@@ -12,12 +12,12 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from Kernel.config.ServerConfig import (
+from Kernel.Config import (
     JWCI_CACHE_FILE_NAME,
     ZX_CACHE_FILE_NAME,
 )
 from Kernel.exceptions import AppError, ConfigError
-from Kernel.utils.AtomicWrite import atomic_write_text
+from Kernel.AtomicWrite import atomic_write_text
 from Adapters.jwci.Src.Boot.JwciBoot import (
     ExperimentalSession,
     JwciParseError,

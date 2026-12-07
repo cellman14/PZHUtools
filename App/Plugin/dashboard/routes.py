@@ -7,7 +7,7 @@ from __future__ import annotations
 from flask import Blueprint, request, send_from_directory
 
 from Kernel.exceptions import AppError, AuthRequired, ConfigError
-from Kernel.utils.WallClock import now_stamp
+from Kernel.Clock import now_stamp
 from Runtime import json_response
 
 
