@@ -1,0 +1,126 @@
+"""跨层数据模型：能力层返回给工具与 Shell 的唯一数据形状。
+
+每个模型都带 ``level`` 标记（见 ``Docs/Design/总体设计.md`` 第 4 节）：
+
+- ``L0`` 公开：公告、校历，可出站；
+- ``L1`` 个人：待办、消息、课表、课程，只读、只发往配对设备；
+- ``L2`` 凭据：没有模型。凭据不进能力层，工具永远拿不到。
+
+时间统一是 ISO 8601 字符串（带时区或明确本机时区），缺失时为 ``None``。
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+Level = Literal["L0", "L1"]
+
+
+@dataclass(frozen=True)
+class ProviderInfo:
+    """``accounts.providers()`` 的一行：只描述登录来源，不含任何凭据。"""
+
+    id: str
+    label: str
+    auth: str
+
+
+@dataclass(frozen=True)
+class Todo:
+    """一条待办（作业或考试）。"""
+
+    id: str
+    title: str
+    course: str
+    kind: Literal["work", "exam"]
+    status: str
+    deadline: str | None
+    url: str | None
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class Message:
+    """收件箱里的一条消息。"""
+
+    id: str
+    title: str
+    sender: str
+    sent_at: str | None
+    unread: bool
+    summary: str
+    url: str | None
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class News:
+    """校园公告/要闻列表项。"""
+
+    id: str
+    channel: str
+    title: str
+    url: str
+    published_at: str | None
+    department: str | None
+    summary: str
+    level: Level = "L0"
+
+
+@dataclass(frozen=True)
+class Course:
+    """一门已选课程；``weekday`` / ``periods`` / ``weeks`` 上游没给时为 ``None``。"""
+
+    id: str
+    name: str
+    teacher: str | None
+    room: str | None
+    weekday: int | None
+    periods: str | None
+    weeks: str | None
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """一份课表。
+
+    ``weekly`` 按（周次, 星期, 时间）排序，``daily`` 按（日期, 时间）排序，
+    两者是同一批事件的两个视图。``reason`` 非空表示这次结果来自缓存或不可用，
+    原因写在这里，调用方不必解析异常。
+    """
+
+    semester: str | None
+    week1_monday: str | None
+    weekly: list[dict]
+    daily: list[dict]
+    reason: str | None = None
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class Term:
+    """校历里的一个学期。"""
+
+    name: str
+    start: str | None
+    end: str | None
+    level: Level = "L0"
+
+
+def to_dict(model: object) -> dict:
+    """模型 → 可 JSON 序列化的字典；``level`` 一并保留，出站检查依赖它。"""
+    return asdict(model)
+
+
+__all__ = [
+    "Course",
+    "Level",
+    "Message",
+    "News",
+    "ProviderInfo",
+    "Schedule",
+    "Term",
+    "Todo",
+    "to_dict",
+]

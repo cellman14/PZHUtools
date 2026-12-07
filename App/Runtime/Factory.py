@@ -6,6 +6,9 @@ Web 层规则，不包含任何业务路由。
 每个 ``/api/*`` 请求都会分配一个 ``request_id`` 并压入日志上下文，
 访问日志与业务日志因此可以按同一 id 串起来；id 不写进响应体，
 避免在未评审的情况下扩大对外契约。
+
+``capabilities`` 是 P0.4 装配出来的能力层（``Capabilities``）。工厂只把它
+挂到 ``app.extensions``，由 P0.6 的路由表取用；插件仍走旧的 ``ctx``。
 """
 from __future__ import annotations
 
@@ -13,8 +16,12 @@ import json
 import time
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flask import Flask, Response, g, request
+
+if TYPE_CHECKING:
+    from Capabilities.Assembly import Capabilities
 
 from Capabilities.Accounts.Manager import AccountManager
 from Capabilities.Data import DataSources
@@ -23,6 +30,7 @@ from Kernel.network.Origin import origin_allowed, preflight_headers
 from Runtime.Loader import PluginManager
 
 MANAGER_KEY = "pzhutools_plugins"
+CAPABILITIES_KEY = "pzhutools_capabilities"
 
 _log = get_logger("shell.http")
 
@@ -40,9 +48,12 @@ def create_app(
     *,
     plugin_root: str | Path | None = None,
     disabled: frozenset[str] | None = None,
+    capabilities: Capabilities | None = None,
 ) -> Flask:
     app = Flask(__name__, static_folder=None)
     _install_guards(app)
+    if capabilities is not None:
+        app.extensions[CAPABILITIES_KEY] = capabilities
 
     manager = PluginManager(accounts, data, plugin_root=plugin_root, disabled=disabled)
     app.extensions[MANAGER_KEY] = manager
@@ -58,6 +69,11 @@ def create_app(
 
 def get_manager(app: Flask) -> PluginManager:
     return app.extensions[MANAGER_KEY]
+
+
+def get_capabilities(app: Flask) -> Capabilities | None:
+    """能力层装配结果；未装配（旧测试、旧调用）时返回 ``None``。"""
+    return app.extensions.get(CAPABILITIES_KEY)
 
 
 def stop_plugins(app: Flask) -> None:
@@ -149,9 +165,11 @@ def error_response(error) -> tuple[Response, int]:
 
 
 __all__ = [
+    "CAPABILITIES_KEY",
     "MANAGER_KEY",
     "create_app",
     "error_response",
+    "get_capabilities",
     "get_manager",
     "json_response",
     "stop_plugins",

@@ -14,6 +14,7 @@ from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Accounts.storage.CookieStore import CookieStore
 from Capabilities.Accounts.storage.Vault import Vault
 from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
+    Course,
     SessionError,
     check_session,
     course_module_url,
@@ -25,7 +26,7 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
     parse_examnotes_datetime,
     parse_remaining_to_deadline,
 )
-from Kernel.exceptions import AuthRequired
+from Kernel.exceptions import AuthRequired, UpstreamError
 from Capabilities.Data.base import SourceFacade, raise_auth, raise_upstream
 
 _COOKIES = slot("xuexitong", "cookies")
@@ -130,16 +131,23 @@ class XuexitongSource(SourceFacade):
         return [item.to_json_dict() for item in items]
 
     # ── 课程入口 ──────────────────────────────────────────────────
+    def courses(self) -> list[Course]:
+        """已选课程列表；登录失效抛 ``AuthRequired``，读取失败抛 ``UpstreamError``。"""
+        session = self._session()
+        try:
+            return fetch_courses(session)
+        except (SessionError, requests.RequestException) as exc:
+            raise_upstream("学习通", exc)
+
     def course_links(self) -> dict[str, dict[str, str]]:
         """课程桌面入口：``"course_id:class_id"`` → ``{"work": url, "exam": url}``。
 
         课程列表读取失败时返回空表（链接只是锦上添花，不阻断待办）；
         身份重复且冲突的课程不猜，直接排除。
         """
-        session = self._session()
         try:
-            courses = fetch_courses(session)
-        except (SessionError, requests.RequestException):
+            courses = self.courses()
+        except UpstreamError:
             return {}
         links: dict[str, dict[str, str]] = {}
         ambiguous: set[str] = set()

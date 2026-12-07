@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from Runtime.Context import PluginContext, PluginPaths
 from Runtime.Factory import (
+    CAPABILITIES_KEY,
     MANAGER_KEY,
     create_app,
     error_response,
+    get_capabilities,
     get_manager,
     json_response,
     stop_plugins,
@@ -19,6 +21,7 @@ from Runtime.Manifest import PLUGIN_API_VERSION, PluginManifest
 from Runtime.Plugin import Plugin
 
 __all__ = [
+    "CAPABILITIES_KEY",
     "LOADED_PLUGIN_STATES",
     "MANAGER_KEY",
     "PLUGIN_API_VERSION",
@@ -30,6 +33,7 @@ __all__ = [
     "PluginManifest",
     "create_app",
     "error_response",
+    "get_capabilities",
     "get_manager",
     "json_response",
     "plugin_module_name",

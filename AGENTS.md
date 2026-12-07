@@ -15,7 +15,11 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   `App/Runtime` 已就位，导入路径与 `PZHUtools.spec` 已同步。
 - SQLite（P0.3）已完成：`Kernel/Sqlite.py` + `Kernel/Schema.py` 提供建库、WAL、
   顺序迁移与备份回滚；`Capabilities/Data/LegacyImport.py` 已把旧 JSON 分片搬进
-  `data/pzhutools.db`。P0 其余任务未开始，业务实现仍是迁移前的形态。
+  `data/pzhutools.db`。
+- 能力骨架（P0.4）已完成：`App/Models.py` 落地带 `level` 的统一模型；
+  `Capabilities/Accounts/Capability.py` 对外只给 `status` / `providers`；
+  `Capabilities/Data/Capability.py` 提供 6 个只读方法与 30 秒整块缓存；
+  `Capabilities/Assembly.py` 负责装配。业务实现仍是迁移前的形态，P0.5 及以后未开始。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 

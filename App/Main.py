@@ -22,8 +22,10 @@ if str(_APP) not in sys.path:
 def _init_database(log) -> None:
     """启动时把库升到最新结构。
 
-    失败只记错误不退出：P0.3 之前没有任何功能读这个库，为一个还无人使用的
-    数据库让旧面板起不来是本末倒置。P0.4 起 Data 能力依赖它，届时改成硬失败。
+    失败只记错误不退出：P0.6 之前没有 Shell 路由直接读这个库，为它让旧面板
+    起不来是本末倒置。P0.4 起 Data 能力只读这个库（公告归档、课表缓存），
+    读不到时它返回空集合；等 P0.6 的路由表把 Data 暴露成 ``/api/data/*``，
+    这里改成硬失败。
     """
     from Kernel import Paths, Sqlite
 
@@ -115,6 +117,7 @@ def _run_migrate(argv: list[str]) -> int:
 def _run_server() -> int:
     from Capabilities.Accounts.Manager import AccountManager
     from Capabilities.Accounts.storage.Vault import Vault
+    from Capabilities.Assembly import build_capabilities
     from Capabilities.Data import DataSources
     from Kernel import Config, Paths
     from Kernel.Log import configure, get_logger
@@ -128,7 +131,10 @@ def _run_server() -> int:
     vault = Vault()
     accounts = AccountManager(vault)
     data = DataSources(vault)
-    app = create_app(accounts, data)
+    # 能力层与旧插件并存：插件仍用 ctx 上的 Manager/DataSources，能力层给
+    # P0.6 的路由表用。两者共享同一个 vault，登录状态只有一份。
+    capabilities = build_capabilities(accounts, data, vault=vault)
+    app = create_app(accounts, data, capabilities=capabilities)
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
     log.info("server_started", host=Config.HOST, port=Config.PORT, frozen=Paths.is_frozen())
