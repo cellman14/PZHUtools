@@ -35,6 +35,7 @@ class DefaultLayoutTest(unittest.TestCase):
         self.assertEqual(Paths.project_root(), ROOT)
         self.assertEqual(Paths.library_root(), APP / "Adapters")
         self.assertEqual(Paths.plugin_root(), APP / "Plugin")
+        self.assertEqual(Paths.builtin_tools_dir(), APP / "BuiltinTools")
 
     def test_vault_and_plugin_storage_are_gitignored_locations(self):
         self.assertEqual(Paths.vault_dir(), APP / "Capabilities" / "Accounts" / "storage" / "vault")
@@ -76,6 +77,17 @@ class FrozenLayoutTest(unittest.TestCase):
         self.assertEqual(Paths.vault_dir(), self.base / "vault")
         self.assertEqual(Paths.plugin_storage("feed"), self.base / "plugins" / "feed")
         self.assertEqual(Paths.plugin_root(), self.base / "Plugin")
+        self.assertEqual(Paths.builtin_tools_dir(), self.base / "BuiltinTools")
+
+    def test_builtin_tools_prefers_bundle(self):
+        tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bundle = tmp / "bundle"
+        (bundle / "BuiltinTools").mkdir(parents=True)
+        with patch.object(sys, "frozen", True, create=True), patch.object(
+            sys, "executable", str(tmp / "app.exe")
+        ), patch.object(sys, "_MEIPASS", str(bundle), create=True):
+            self.assertEqual(Paths.builtin_tools_dir(), bundle / "BuiltinTools")
 
     def test_env_ignored_when_frozen(self):
         with patch.dict(os.environ, {"PZHUTOOLS_DATA_DIR": str(ROOT / "run")}):

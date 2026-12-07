@@ -25,13 +25,16 @@ PZHUtools 应用根：本地 Flask 看板、上游适配、账号与数据能力
   `XuexitongSource`/`AcademicSource`/`WecomSource`、装配容器 `DataSources`；
   `LegacyImport.py` 把旧 JSON 分片一次性搬进 SQLite（feed 条目与事件、公告、
   课表缓存）。
-- `Runtime/`：工具运行时契约 `PLUGIN_API_VERSION`、`PluginManifest`、
-  `PluginContext`、`Plugin`、`PluginManager`（`Loader.py`）、`create_app`
-  （`Factory.py`）。按 `requires` 校验适配器依赖。
+- `Runtime/`：旧插件契约 `PLUGIN_API_VERSION`、`PluginManifest`、`PluginContext`、
+  `Plugin`、`PluginManager`（`Loader.py`）、`create_app`（`Factory.py`），保留到
+  P1.4。P0.5 起新增工具运行时：`ToolManifest` 与 `load_tool_manifest`
+  （`Manifest.py`）、`Permissions`（`Permissions.py`）、`ToolContext`（`Context.py`）、
+  `ToolRuntime`（`Loader.py`）、`FaultTracker`（`Isolation.py`）、工具异常
+  （`Errors.py`）。P0.5 只提供 `accounts` 与 `data` 能力。
 - `Plugin/`：四个内置插件 `dashboard`（页面/时间/连接管理/登录入口）、
   `feed`（学习通待办与消息）、`schedule`（智行 + 教务课表回退链）、
   `news`（校园公告归档与刷新）。
-- 测试不在 App 内：unittest 套件位于项目根 `Tests/`（Core/Accounts/Data/Plugin/Web），
+- 测试不在 App 内：unittest 套件位于项目根 `Tests/`（Core/Accounts/Data/Plugin/Runtime/Web），
   `Tests/support.py` 的 `AppTestBase` 提供每用例独立的临时运行数据目录。
 
 ## 运行数据
@@ -42,8 +45,8 @@ PZHUtools 应用根：本地 Flask 看板、上游适配、账号与数据能力
 
 ## 依赖方向
 
-`Plugin → Runtime → Capabilities → Adapters → Kernel`，横向禁止越级：
+`Plugin / BuiltinTools → Runtime → Capabilities → Adapters → Kernel`，横向禁止越级：
 `Kernel` 不导入任何上层，`Adapters` 不导入 App 层模块，`Capabilities` 不导入
-`Runtime`/`Plugin`，插件之间不互相导入。依赖方向由
+`Runtime`/`Plugin`，内置工具只经 `Context` 使用能力，插件之间不互相导入。依赖方向由
 `Tests/Plugin/PluginBoundaryTest.py` 静态守护；插件契约细节见
 `Docs/Reference/PluginAPI.md`。

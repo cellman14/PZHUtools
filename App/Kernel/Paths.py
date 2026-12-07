@@ -46,6 +46,16 @@ def library_root() -> Path:
     return _APP_DIR / "Adapters"
 
 
+def builtin_tools_dir() -> Path:
+    """内置工具目录（``App/BuiltinTools/``）；frozen 时优先随包分发的目录。"""
+    if is_frozen():
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass and (Path(meipass) / "BuiltinTools").is_dir():
+            return Path(meipass) / "BuiltinTools"
+        return app_root() / "BuiltinTools"
+    return _APP_DIR / "BuiltinTools"
+
+
 def plugin_root() -> Path:
     """插件包扫描根目录；frozen 时优先使用随包分发的数据目录。"""
     if is_frozen():

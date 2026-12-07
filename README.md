@@ -9,7 +9,7 @@
 ![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
 
-**状态：设计定稿，迁移进行中（P0.1 目录重排已完成，P0 其余任务未开始）。** 本 README 描述目标形态；当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime`），业务实现仍是迁移前的形态，迁移计划见 [路线图](Docs/Design/路线图.md)。
+**状态：设计定稿，迁移进行中（P0.1 目录重排、P0.3 SQLite、P0.4 能力骨架、P0.5 工具运行时已完成，P0.6 及以后未开始）。** 本 README 描述目标形态；当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime`），业务实现仍是迁移前的形态，迁移计划见 [路线图](Docs/Design/路线图.md)。
 
 ---
 

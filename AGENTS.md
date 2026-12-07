@@ -19,7 +19,13 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
 - 能力骨架（P0.4）已完成：`App/Models.py` 落地带 `level` 的统一模型；
   `Capabilities/Accounts/Capability.py` 对外只给 `status` / `providers`；
   `Capabilities/Data/Capability.py` 提供 6 个只读方法与 30 秒整块缓存；
-  `Capabilities/Assembly.py` 负责装配。业务实现仍是迁移前的形态，P0.5 及以后未开始。
+  `Capabilities/Assembly.py` 负责装配。
+- 工具运行时（P0.5）已完成：`Runtime/Manifest.py` 的 `ToolManifest` 解析
+  `tool.toml`，`Runtime/Context.py` 的 `ToolContext` 按 `[requires]` 构建，
+  `Runtime/Loader.py` 的 `ToolRuntime` 负责发现、加载与生命周期，
+  `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。P0.5 只实现
+  `accounts` 与 `data` 能力；`App/BuiltinTools/` 尚无工具，旧插件运行时保留到
+  P1.4。业务实现仍是迁移前的形态，P0.6 及以后未开始。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 

@@ -27,7 +27,8 @@ import Tests.support as support  # noqa: E402
 
 ADAPTER_PACKAGES = {"chaoxing", "jwci", "pzhunews", "zx"}
 PLUGIN_ROOT = APP / "Plugin"
-APP_LAYERS = {"Kernel", "Adapters", "Capabilities", "Runtime", "Plugin", "App", "Main"}
+BUILTIN_ROOT = APP / "BuiltinTools"
+APP_LAYERS = {"Kernel", "Adapters", "Capabilities", "Runtime", "Plugin", "BuiltinTools", "App", "Main"}
 
 
 def _py_files(directory: Path):
@@ -104,7 +105,9 @@ class DependencyDirectionTest(unittest.TestCase):
 
     def test_runtime_does_not_import_tools(self):
         self._assert_no_imports(
-            APP / "Runtime", {"Plugin", "Adapters", "App", "Main"}, "Runtime"
+            APP / "Runtime",
+            {"Plugin", "BuiltinTools", "Adapters", "App", "Main"},
+            "Runtime",
         )
 
 
@@ -173,6 +176,22 @@ class AdapterBoundaryTest(unittest.TestCase):
     def test_no_top_level_adapter_packages_remain(self):
         for name in ADAPTER_PACKAGES:
             self.assertFalse((APP.parent / name).exists(), f"{name} 仍残留在仓库根目录")
+
+
+class BuiltinToolBoundaryTest(unittest.TestCase):
+    """内置工具只能通过 Context 使用平台能力，不能反向 import 宿主层。"""
+
+    def test_builtin_tools_only_use_context(self):
+        if not BUILTIN_ROOT.is_dir():
+            return
+        forbidden = {"Kernel", "Adapters", "Capabilities", "Runtime", "Plugin", "App", "Main"}
+        offenders = []
+        for path in _py_files(BUILTIN_ROOT):
+            for root in _imported_roots(path):
+                top = root.split(".", 1)[0]
+                if top in forbidden:
+                    offenders.append(f"{path.relative_to(APP)}: {root}")
+        self.assertEqual(offenders, [], "内置工具只能经 ctx 使用平台能力")
 
 
 if __name__ == "__main__":
