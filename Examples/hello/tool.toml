@@ -1,0 +1,11 @@
+[tool]
+id = "pzhutools/hello"
+name = "Hello"
+version = "1.0.0"
+api = 1
+summary = "最小工具示例：读取待办并渲染列表"
+author = "PZHUtools"
+
+[requires]
+data = ["todo"]
+ui = ["page"]

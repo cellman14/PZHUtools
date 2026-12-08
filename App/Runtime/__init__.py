@@ -10,7 +10,20 @@ P0.6 起应用工厂属于 Shell：``create_app`` / ``get_manager`` 等请从 ``
 from __future__ import annotations
 
 from Runtime.Context import PluginContext, PluginPaths, ToolContext
-from Runtime.Errors import CapabilityNotDeclared, ManifestError, ToolError, ToolLoadError
+from Runtime.Errors import (
+    ActionNotFound,
+    CapabilityError,
+    CapabilityNotDeclared,
+    DomainNotAllowed,
+    JobError,
+    ManifestError,
+    PageNotFound,
+    SensitivePayload,
+    StorageLimitError,
+    ToolError,
+    ToolLoadError,
+    UiError,
+)
 from Runtime.Json import json_response
 from Runtime.Isolation import DEFAULT_FAULT_THRESHOLD, FaultTracker
 from Runtime.Loader import (
@@ -41,22 +54,30 @@ __all__ = [
     "PLUGIN_API_VERSION",
     "TOOL_API_VERSION",
     "TOOL_STATES",
+    "ActionNotFound",
+    "CapabilityError",
     "CapabilityNotDeclared",
+    "DomainNotAllowed",
     "FaultTracker",
+    "JobError",
     "LoadedPlugin",
     "LoadedTool",
     "ManifestError",
+    "PageNotFound",
     "Permissions",
     "Plugin",
     "PluginContext",
     "PluginManager",
     "PluginPaths",
     "PluginManifest",
+    "SensitivePayload",
+    "StorageLimitError",
     "ToolContext",
     "ToolError",
     "ToolLoadError",
     "ToolManifest",
     "ToolRuntime",
+    "UiError",
     "json_response",
     "load_tool_manifest",
     "plugin_module_name",

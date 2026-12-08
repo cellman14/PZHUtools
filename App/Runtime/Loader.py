@@ -26,16 +26,18 @@ from pathlib import Path
 from flask import Blueprint, Flask
 
 from Capabilities.Accounts.Manager import AccountManager
+from Capabilities.Ui import UiRegistry
 from Kernel import Config, Paths
 from Kernel.exceptions import PluginError
 from Kernel.Log import get_logger
 from Capabilities.Data import DataSources
 from Runtime.Context import PluginContext, PluginPaths, ToolContext
-from Runtime.Errors import ToolError, ToolLoadError
+from Runtime.Errors import ActionNotFound, PageNotFound, ToolError, ToolLoadError
 from Runtime.Isolation import DEFAULT_FAULT_THRESHOLD, FaultTracker
 from Runtime.Manifest import PluginManifest, ToolManifest, load_tool_manifest
-from Runtime.Permissions import CAPABILITY_NAMES
+from Runtime.Permissions import CAPABILITY_NAMES, Permissions
 from Runtime.Plugin import Plugin
+from Runtime.Scheduler import Scheduler
 
 _MODULE_PREFIX = "pzhutools_plugin_"
 _ADAPTER_PACKAGE = "Adapters"
@@ -335,33 +337,47 @@ class LoadedTool:
     teardown: Callable[[], None] | None = None
     error: str = ""
     faults: int = 0
+    context: ToolContext | None = None
+    capabilities: dict[str, object] = field(default_factory=dict)
 
 
 class ToolRuntime:
-    """内置工具运行时：发现、校验、加载、生命周期与故障停用。
+    """内置工具运行时：发现、校验、加载、生命周期、页面/动作与故障停用。
 
-    P0.5 只支持 ``accounts``（隐式）与 ``data``（``requires.data`` 非空时）。
-    声明了尚未实现能力的工具会标记 ``invalid``，不执行 ``setup``；等 P1.3
-    把 http/storage/jobs/notify/ui 加进 ``capabilities`` 后自动可用。
+    ``capabilities`` 是共享能力实例（``accounts`` 必须存在，``data`` 通常共享）；
+    ``factories`` 是按工具创建的能力（``http`` / ``storage`` / ``jobs`` /
+    ``notify`` / ``ui``），签名 ``factory(tool_id, permissions, runtime)``。
+    某个能力名只要出现在两者之一即视为宿主已支持。
     """
 
     def __init__(
         self,
         capabilities: Mapping[str, object],
         *,
+        factories: Mapping[str, Callable[[str, Permissions, "ToolRuntime"], object]]
+        | None = None,
+        scheduler: Scheduler | None = None,
+        ui_registry: UiRegistry | None = None,
         roots: Sequence[str | Path] | str | Path | None = None,
+        include: Collection[str] | None = None,
         disabled: Collection[str] = (),
         fault_threshold: int = DEFAULT_FAULT_THRESHOLD,
+        debug: bool = False,
     ) -> None:
-        """``capabilities`` 是能力名到实现对象的映射，``accounts`` 必须存在。"""
+        """``capabilities`` 是共享能力映射，``accounts`` 必须存在。"""
         if not isinstance(capabilities, Mapping):
             raise TypeError("capabilities 必须是映射")
-        unknown = set(capabilities) - set(CAPABILITY_NAMES)
+        factory_map = dict(factories or {})
+        unknown = (set(capabilities) | set(factory_map)) - set(CAPABILITY_NAMES)
         if unknown:
             raise ValueError(f"未知能力：{'、'.join(sorted(unknown))}")
         if "accounts" not in capabilities:
             raise ValueError("ToolRuntime 至少需要 accounts 能力")
         self._capabilities = dict(capabilities)
+        self._factories = factory_map
+        self._available = set(capabilities) | set(factory_map)
+        self._scheduler = scheduler
+        self._ui = ui_registry
         if roots is None:
             root_list: Sequence[str | Path] = (Paths.builtin_tools_dir(),)
         elif isinstance(roots, (str, Path)):
@@ -369,10 +385,12 @@ class ToolRuntime:
         else:
             root_list = roots
         self._roots = tuple(Path(root) for root in root_list)
+        self._include = set(include) if include is not None else None
         self._disabled = set(disabled)
         self._faults = FaultTracker(fault_threshold)
         self._records: list[LoadedTool] = []
         self._by_id: dict[str, LoadedTool] = {}
+        self._debug = debug
         self._log = get_logger("runtime.tools")
 
     # ── 发现 ──────────────────────────────────────────────────────
@@ -405,6 +423,8 @@ class ToolRuntime:
                 )
                 continue
             for directory in directories:
+                if self._include is not None and directory.name not in self._include:
+                    continue
                 records.append(self._scan_one(directory, seen))
         return records
 
@@ -486,16 +506,22 @@ class ToolRuntime:
             record.module = module
             record.setup = setup
             record.teardown = teardown
-            setup(self._build_context(manifest))
+            setup(self._build_context(record))
         except Exception as exc:  # noqa: BLE001 - 单工具失败不外溢
             record.state = "failed"
             record.error = f"{type(exc).__name__}: {exc}"
-            self._log.error(
-                "tool_failed",
-                tool_id=manifest.id,
-                error_type=type(exc).__name__,
-                error=str(exc),
-            )
+            if self._debug:
+                self._log.exception("tool_failed", tool_id=manifest.id)
+            else:
+                self._log.error(
+                    "tool_failed",
+                    tool_id=manifest.id,
+                    error_type=type(exc).__name__,
+                    error=str(exc),
+                )
+            self._cleanup_services(manifest.id)
+            record.context = None
+            record.capabilities = {}
             self._purge_record(record)
             record.module = None
             record.setup = None
@@ -508,21 +534,32 @@ class ToolRuntime:
 
     def _check_capabilities(self, manifest: ToolManifest) -> None:
         declared = set(manifest.requires.capabilities())
-        missing = declared - set(self._capabilities)
+        missing = declared - self._available
         if missing:
             names = "、".join(sorted(missing))
             raise ToolError(
                 f"工具 {manifest.id} 声明的能力在当前版本尚不可用：{names}"
             )
 
-    def _build_context(self, manifest: ToolManifest) -> ToolContext:
+    def _build_context(self, record: LoadedTool) -> ToolContext:
+        manifest = record.manifest
+        if manifest is None:
+            raise ToolError("缺少清单")
         declared = set(manifest.requires.capabilities()) | {"accounts"}
-        missing = declared - set(self._capabilities)
-        if missing:
-            names = "、".join(sorted(missing))
-            raise ToolError(f"工具 {manifest.id} 缺少能力实现：{names}")
-        provided = {name: self._capabilities[name] for name in declared}
-        return ToolContext(manifest.id, manifest.requires, provided)
+        provided: dict[str, object] = {}
+        for name in sorted(declared):
+            factory = self._factories.get(name)
+            if factory is not None:
+                provided[name] = factory(manifest.id, manifest.requires, self)
+            elif name in self._capabilities:
+                provided[name] = self._capabilities[name]
+            else:
+                names = "、".join(sorted(declared - self._available))
+                raise ToolError(f"工具 {manifest.id} 缺少能力实现：{names}")
+        record.capabilities = provided
+        context = ToolContext(manifest.id, manifest.requires, provided)
+        record.context = context
+        return context
 
     def _load_module(self, record: LoadedTool) -> types.ModuleType:
         manifest = record.manifest
@@ -568,10 +605,19 @@ class ToolRuntime:
                     error_type=type(exc).__name__,
                 )
                 record.error = f"teardown 失败：{type(exc).__name__}: {exc}"
+        self._cleanup_services(tool_id)
+        record.context = None
+        record.capabilities = {}
         self._purge_record(record)
         record.module = None
         record.setup = None
         record.teardown = None
+
+    def _cleanup_services(self, tool_id: str) -> None:
+        if self._scheduler is not None:
+            self._scheduler.cancel_tool(tool_id)
+        if self._ui is not None:
+            self._ui.clear(tool_id)
 
     def _purge_record(self, record: LoadedTool) -> None:
         tool_id = record.tool_id or (
@@ -654,13 +700,72 @@ class ToolRuntime:
         """按工具 ID 取加载记录；未发现时返回 ``None``。"""
         return self._by_id.get(tool_id)
 
+    def context_for(self, tool_id: str) -> ToolContext:
+        """取已启用工具的上下文；未启用或未发现时抛 ``ToolError``。"""
+        record = self._by_id.get(tool_id)
+        if record is None or record.state != "enabled" or record.context is None:
+            raise ToolError(f"工具 {tool_id} 未启用")
+        return record.context
+
+    # ── 页面与动作 ────────────────────────────────────────────────
+    def invoke_page(self, tool_id: str, name: str) -> dict:
+        """渲染工具页面；工具未注册该页面时抛 ``PageNotFound``。"""
+        context = self.context_for(tool_id)
+        registry = self._ui
+        if registry is None:
+            raise PageNotFound(f"宿主没有启用 UI 能力")
+        page = registry.page(tool_id, name)
+        if page is None:
+            raise PageNotFound(f"工具 {tool_id} 没有页面 {name}")
+        try:
+            schema = page.render(context)
+        except Exception as exc:  # noqa: BLE001 - 工具崩溃不伤宿主
+            if self._debug:
+                self._log.exception(
+                    "tool_page_failed", tool_id=tool_id, page=name
+                )
+            self.record_fault(tool_id, exc)
+            raise ToolError(
+                f"工具 {tool_id} 的页面 {name} 渲染失败：{type(exc).__name__}: {exc}"
+            ) from exc
+        if not isinstance(schema, dict):
+            error = ToolError(f"工具 {tool_id} 的页面 {name} 必须返回 dict")
+            self.record_fault(tool_id, error)
+            raise error
+        self.record_success(tool_id)
+        return schema
+
+    def invoke_action(self, tool_id: str, name: str, payload: dict | None = None):
+        """触发工具动作；未注册时抛 ``ActionNotFound``，异常只记故障不伤宿主。"""
+        context = self.context_for(tool_id)
+        registry = self._ui
+        action = registry.action(tool_id, name) if registry is not None else None
+        if action is None:
+            raise ActionNotFound(f"工具 {tool_id} 没有动作 {name}")
+        data = payload if isinstance(payload, dict) else {}
+        try:
+            result = action(context, data)
+        except Exception as exc:  # noqa: BLE001 - 工具崩溃不伤宿主
+            if self._debug:
+                self._log.exception(
+                    "tool_action_failed", tool_id=tool_id, action=name
+                )
+            self.record_fault(tool_id, exc)
+            raise ToolError(
+                f"工具 {tool_id} 的动作 {name} 执行失败：{type(exc).__name__}: {exc}"
+            ) from exc
+        self.record_success(tool_id)
+        return result
+
     def report(self) -> list[dict]:
         """工具状态列表，供 Shell 的 ``/api/tools`` 消费。"""
         items: list[dict] = []
         for record in self._records:
             manifest = record.manifest
+            tool_id = manifest.id if manifest else record.tool_id
+            pages = self._ui.items(tool_id) if self._ui is not None else []
             items.append({
-                "id": manifest.id if manifest else record.tool_id,
+                "id": tool_id,
                 "name": manifest.name if manifest else record.directory.name,
                 "version": manifest.version if manifest else "",
                 "api": manifest.api if manifest else 0,
@@ -668,6 +773,7 @@ class ToolRuntime:
                 "error": record.error,
                 "faults": record.faults,
                 "capabilities": manifest.requires.as_dict() if manifest else {},
+                "pages": pages,
             })
         return items
 
