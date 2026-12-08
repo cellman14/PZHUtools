@@ -35,6 +35,7 @@ from Shell.Http import (
 )
 from Shell.Origin import DeviceRegistry, guard, install_cors, preflight_headers
 from Shell.Routes import register_routes
+from Shell.Web import build_blueprint as build_web_blueprint
 
 if TYPE_CHECKING:
     from Capabilities.Assembly import Capabilities
@@ -75,6 +76,7 @@ def create_app(
 
     _install_guards(app, app.extensions[DEVICES_KEY])
     register_routes(app)
+    app.register_blueprint(build_web_blueprint())
 
     manager = PluginManager(accounts, data, plugin_root=plugin_root, disabled=disabled)
     app.extensions[MANAGER_KEY] = manager

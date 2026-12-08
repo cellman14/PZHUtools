@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from Capabilities.Errors import RateLimited
@@ -103,7 +103,7 @@ class Notify:
                         self._tool_id,
                         title[:TITLE_LIMIT],
                         json.dumps(detail, ensure_ascii=False),
-                        (now - timedelta(seconds=0)).isoformat(timespec="seconds"),
+                        now.isoformat(timespec="seconds"),
                     ),
                 )
         except (sqlite3.Error, OSError) as exc:

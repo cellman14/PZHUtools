@@ -13,6 +13,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from Capabilities.Errors import UiError
 
@@ -63,14 +64,27 @@ class UiRegistry:
         self._lock = threading.RLock()
         self._pages: dict[str, dict[str, Page]] = {}
         self._actions: dict[str, dict[str, Callable[[object, dict], object]]] = {}
+        #: 表单/按钮动作按渲染轮次分层，只保留最近两轮，避免每次渲染无限增长。
+        self._transient: dict[str, list[dict[str, Callable[[object, dict], object]]]] = {}
 
     def register_page(self, tool_id: str, name: str, title: str, render: Callable) -> None:
         with self._lock:
             self._pages.setdefault(tool_id, {})[name] = Page(name, title, render)
 
-    def register_action(self, tool_id: str, name: str, fn: Callable) -> None:
+    def begin_page_render(self, tool_id: str) -> None:
+        """开始一次页面渲染：瞬态动作换到新一层，旧层只留一轮兼容并发展开。"""
         with self._lock:
-            self._actions.setdefault(tool_id, {})[name] = fn
+            layers = self._transient.setdefault(tool_id, [])
+            self._transient[tool_id] = layers[-1:] + [{}]
+
+    def register_action(
+        self, tool_id: str, name: str, fn: Callable, *, transient: bool = False
+    ) -> None:
+        with self._lock:
+            if transient:
+                self._transient.setdefault(tool_id, [{}])[-1][name] = fn
+            else:
+                self._actions.setdefault(tool_id, {})[name] = fn
 
     def page(self, tool_id: str, name: str) -> Page | None:
         with self._lock:
@@ -78,7 +92,14 @@ class UiRegistry:
 
     def action(self, tool_id: str, name: str) -> Callable[[object, dict], object] | None:
         with self._lock:
-            return self._actions.get(tool_id, {}).get(name)
+            fn = self._actions.get(tool_id, {}).get(name)
+            if fn is not None:
+                return fn
+            for layer in reversed(self._transient.get(tool_id, [])):
+                fn = layer.get(name)
+                if fn is not None:
+                    return fn
+            return None
 
     def items(self, tool_id: str) -> list[dict]:
         """已注册页面的 ``[{name, title}]``，按名称排序。"""
@@ -91,13 +112,17 @@ class UiRegistry:
 
     def action_names(self, tool_id: str) -> list[str]:
         with self._lock:
-            return sorted(self._actions.get(tool_id, {}))
+            names = set(self._actions.get(tool_id, {}))
+            for layer in self._transient.get(tool_id, []):
+                names.update(layer)
+        return sorted(names)
 
     def clear(self, tool_id: str) -> None:
         """清除某工具的全部页面与动作（停用/故障时调用）。"""
         with self._lock:
             self._pages.pop(tool_id, None)
             self._actions.pop(tool_id, None)
+            self._transient.pop(tool_id, None)
 
 
 class Ui:
@@ -133,7 +158,14 @@ class Ui:
             entry = {"title": _require_text(item.get("title", ""), "列表项 title", allow_empty=True)}
             for key in ("subtitle", "meta", "url"):
                 if item.get(key) is not None:
-                    entry[key] = _require_text(item[key], f"列表项 {key}")
+                    entry[key] = _require_text(item[key], f"列表项 {key}", allow_empty=key == "url")
+            if "url" in entry:
+                if not entry["url"]:
+                    del entry["url"]
+                else:
+                    parts = urlsplit(entry["url"])
+                    if parts.scheme not in ("http", "https") or not parts.netloc:
+                        raise UiError("列表项 url 必须是 http(s) 绝对地址")
             if item.get("level") is not None:
                 if item["level"] not in LEVELS:
                     raise UiError("列表项 level 只能是 L0 或 L1")
@@ -282,7 +314,7 @@ class Ui:
     # ── 内部 ────────────────────────────────────────────────────
     def _register_callback(self, prefix: str, fn: Callable) -> str:
         name = f"{prefix}-{uuid.uuid4().hex[:10]}"
-        self._registry.register_action(self._tool_id, name, fn)
+        self._registry.register_action(self._tool_id, name, fn, transient=True)
         return name
 
 

@@ -135,10 +135,11 @@ def _run_server() -> int:
     # 能力层与旧插件并存：插件仍用 ctx 上的 Manager/DataSources，能力层给
     # P0.6 的路由表用。两者共享同一个 vault，登录状态只有一份。
     capabilities = build_capabilities(accounts, data, vault=vault)
-    # P0.5 工具运行时：扫描 App/BuiltinTools/；P1.3 起 http/storage/jobs/
-    # notify/ui 按工具创建，调度器在 app.run 前显式启动。
+    # P0.5 工具运行时：扫描 App/BuiltinTools/ 与 data/tools/（已安装的社区工具）；
+    # P1.3 起 http/storage/jobs/notify/ui 按工具创建，调度器在 app.run 前显式启动。
     toolbox = build_toolbox(
-        {"accounts": capabilities.accounts, "data": capabilities.data}
+        {"accounts": capabilities.accounts, "data": capabilities.data},
+        roots=Paths.tool_roots(),
     )
     toolbox.runtime.load_all()
     toolbox.scheduler.start()

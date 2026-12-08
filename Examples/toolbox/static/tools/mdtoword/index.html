@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markdown 转 Word · 公式保持可编辑</title>
+  <meta name="description" content="在浏览器本地把 Markdown 转换为 Word，LaTeX 公式转为 Word 原生公式，文件不会上传。">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-wash" aria-hidden="true"></div>
+  <div class="app">
+    <header class="app-header">
+      <div class="brand">
+        <img class="brand-art" src="assets/markdown-to-word.webp" alt="" width="54" height="54" decoding="async">
+        <div class="brand-copy">
+          <p class="brand-kicker">mdtoword</p>
+          <h1>Markdown <span>转</span> Word</h1>
+        </div>
+      </div>
+      <p class="privacy-badge"><span class="privacy-dot" aria-hidden="true"></span>全程本地转换 · 文件不会上传</p>
+    </header>
+
+    <main class="workspace">
+      <div class="toolbar">
+        <button class="button button-outline" id="open-button" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M12 10v5m0 0 2-2m-2 2-2-2"/></svg>
+          打开 .md
+        </button>
+        <input id="file-input" type="file" accept=".md,.markdown,.txt" hidden>
+        <button class="button button-ghost" id="sample-button" type="button">载入示例</button>
+        <button class="button button-ghost" id="clear-button" type="button">清空</button>
+        <button class="button button-ghost" id="meta-button" type="button" hidden>论文信息</button>
+        <button class="button button-ghost" id="image-button" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 3.5 3.5L16 12l4 4"/></svg>
+          添加图片
+        </button>
+        <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden>
+        <div class="toolbar-end">
+          <span class="file-chip" id="file-chip" hidden></span>
+          <label class="field" for="template-select">
+            <span>输出模板</span>
+            <select id="template-select">
+              <option value="generic">通用 Markdown</option>
+              <option value="course-design">课程设计报告</option>
+              <option value="thesis">毕业论文（设计）</option>
+            </select>
+          </label>
+          <label class="field" for="encoding-select">
+            <span>文件编码</span>
+            <select id="encoding-select">
+              <option value="auto">自动检测</option>
+              <option value="utf-8">UTF-8</option>
+              <option value="gb18030">GB18030 / GBK</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="image-strip" id="image-strip" hidden>
+        <span class="image-strip-label">本地图片</span>
+        <div class="image-chips" id="image-chips"></div>
+        <span class="image-strip-note">点击图片可插入引用，不会上传</span>
+      </div>
+
+      <div class="split">
+        <section class="pane" aria-labelledby="source-title">
+          <div class="pane-head">
+            <span class="pane-title" id="source-title">Markdown</span>
+            <span class="pane-meta" id="char-count">0 字符</span>
+          </div>
+          <div class="editor-wrap" id="editor-wrap">
+            <textarea id="source" aria-label="Markdown 内容" spellcheck="false" placeholder="在这里输入或粘贴 Markdown，也可以把 .md 文件拖进来…"></textarea>
+            <div class="drop-hint" id="drop-hint" aria-hidden="true">松开以载入 Markdown</div>
+          </div>
+        </section>
+
+        <section class="pane" aria-labelledby="preview-title">
+          <div class="pane-head">
+            <span class="pane-title" id="preview-title">预览</span>
+            <span class="pane-meta">MathML · A4</span>
+          </div>
+          <div class="preview-wrap">
+            <iframe id="preview" sandbox="" title="Markdown 实时预览"></iframe>
+            <div class="preview-empty" id="preview-empty">
+              <img src="assets/markdown-to-word.webp" alt="" width="96" height="96" decoding="async">
+              <p>公式与排版会在这里实时预览</p>
+              <span>支持 $...$ 与 $$...$$</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="action-bar">
+        <p class="hint" id="action-hint">支持标题、列表、代码、链接与 LaTeX 公式；表格导出为纯文本行，图片保留占位符。</p>
+        <button class="button button-primary" id="generate-button" type="button">生成 Word</button>
+      </div>
+      <p class="status" id="status" role="status" hidden></p>
+
+      <section class="result" id="result" aria-live="polite" hidden>
+        <span class="result-mark" aria-hidden="true">✓</span>
+        <div class="result-copy">
+          <strong id="result-name">文档.docx</strong>
+          <span id="result-note">Word 文档已生成。</span>
+          <span class="result-hint" id="result-hint" hidden>首次在 Word 中打开请更新域：Ctrl+A → F9，再更新目录。</span>
+        </div>
+        <button class="button button-primary button-small" id="download-button" type="button">下载 .docx</button>
+      </section>
+
+      <section class="audit" id="audit-panel" hidden aria-live="polite">
+        <div class="audit-head">
+          <span class="audit-title" id="audit-summary">格式自检</span>
+          <span class="audit-count" id="audit-count"></span>
+        </div>
+        <ul class="audit-list" id="audit-list"></ul>
+      </section>
+    </main>
+
+    <dialog class="meta-dialog" id="meta-dialog" aria-labelledby="meta-title">
+      <form id="meta-form">
+        <div class="meta-head">
+          <div>
+            <h2 id="meta-title">论文信息</h2>
+            <p>保存后写入 Markdown 开头的 YAML，封面、任务书和摘要会据此自动填充。</p>
+          </div>
+          <button class="meta-close" id="meta-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <div class="meta-grid">
+          <label class="meta-field meta-wide">
+            <span>题目</span>
+            <input name="title" type="text" autocomplete="off" placeholder="校园导航系统的设计与实现">
+          </label>
+          <label class="meta-field meta-wide">
+            <span>英文题目</span>
+            <input name="title_en" type="text" autocomplete="off" placeholder="Design and Implementation of …">
+          </label>
+          <label class="meta-field"><span>姓名</span><input name="student" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>学号</span><input name="student_id" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>学院</span><input name="college" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>专业</span><input name="major" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>班级</span><input name="class" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>日期</span><input name="date" type="text" autocomplete="off" placeholder="2026-06"></label>
+          <label class="meta-field"><span>指导教师</span><input name="advisor" type="text" autocomplete="off"></label>
+          <label class="meta-field"><span>职称</span><input name="advisor_title" type="text" autocomplete="off"></label>
+          <label class="meta-field meta-wide"><span>助理指导教师</span><input name="assistant_advisor" type="text" autocomplete="off"></label>
+          <label class="meta-field meta-wide">
+            <span>中文关键词</span>
+            <input name="keywords" type="text" autocomplete="off" placeholder="图，最短路径，Dijkstra">
+          </label>
+          <label class="meta-field meta-wide">
+            <span>中文摘要</span>
+            <textarea name="abstract" rows="4" placeholder="200～400 字，留空则使用正文中的“# 摘要”章节。"></textarea>
+          </label>
+          <label class="meta-field meta-wide">
+            <span>英文关键词</span>
+            <input name="keywords_en" type="text" autocomplete="off" placeholder="Graph, Shortest Path, Dijkstra">
+          </label>
+          <label class="meta-field meta-wide">
+            <span>英文摘要</span>
+            <textarea name="abstract_en" rows="4" placeholder="留空则使用正文中的“# ABSTRACT”章节。"></textarea>
+          </label>
+        </div>
+        <div class="meta-actions">
+          <span class="meta-note">签名、成绩、评语保持空白，打印后手写。</span>
+          <button class="button button-ghost" id="meta-cancel" type="button">取消</button>
+          <button class="button button-primary button-small" type="submit">保存到 Markdown</button>
+        </div>
+      </form>
+    </dialog>
+
+    <footer class="app-footer">
+      <span>浏览器本地转换</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>MIT License</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>无需上传，无需账号</span>
+    </footer>
+  </div>
+
+  <noscript><p class="noscript">需要启用 JavaScript 才能在本机完成转换。</p></noscript>
+
+  <script src="vendor/jszip-3.10.1.min.js"></script>
+  <script src="vendor/docx-8.5.0.umd.js"></script>
+  <script src="vendor/marked-12.0.2.umd.js"></script>
+  <script src="vendor/dompurify-3.2.4.min.js"></script>
+  <script src="vendor/js-yaml-4.1.1.min.js"></script>
+  <script src="vendor/highlightjs-11.12.0.min.js"></script>
+  <script src="src/math.js"></script>
+  <script src="src/highlight.js"></script>
+  <script src="src/preview.js"></script>
+  <script src="src/converter.js"></script>
+  <script src="src/files.js"></script>
+  <script src="src/thesis/profiles.js"></script>
+  <script src="src/thesis/frontmatter.js"></script>
+  <script src="src/thesis/parser.js"></script>
+  <script src="src/thesis/inline.js"></script>
+  <script src="src/thesis/references.js"></script>
+  <script src="src/thesis/covers.js"></script>
+  <script src="src/thesis/logo.js"></script>
+  <script src="src/thesis/renderer.js"></script>
+  <script src="src/thesis/audit.js"></script>
+  <script src="src/thesis/index.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

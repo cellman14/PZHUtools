@@ -12,6 +12,10 @@
 | 教务系统 | `jwci.pzhu.cn` | Cookie（账密） | [`academic/`](academic/README.md) |
 | 企业微信 / 智行校园 | `login.work.weixin.qq.com`、`zx.pzhu.cn` | 企业微信扫码 → pzhu Cookie + Bearer token | [`wecom/`](wecom/README.md) |
 | 校园公告与要闻 | `board.pzhu.cn`、`www.pzhu.cn` | 无需登录（公开页面） | [`campus/`](campus/README.md) |
+| 公寓外网 / 社区外网 | `172.31.129.65`（校内内网） | 无需登录（公开 JSON RPC） | [`dormitory/`](dormitory/README.md) |
+| 学工系统 / 办公平台 | `172.31.129.65`（校内内网） | 账号密码登录（RSA + 会话 Cookie） | [`workflow/`](workflow/README.md) |
+| 学工门户群 | `172.31.129.65`（Website / StuHelp / 共青团） | 无需登录（公开 .NET MVC 页面） | [`portal/`](portal/README.md) |
+| VSB 站点群 | 主站、图书馆、院系、职能部门等 40+ 域名 | 无需登录（公开静态站，同构） | [`vsb-sites/`](vsb-sites/README.md) |
 
 ## 通用约定
 
@@ -44,3 +48,6 @@
 - 教务：`App/Adapters/jwci/`（`Src/Boot/JwciBoot.py`）
 - 智行：`App/Adapters/zx/`（`Src/Boot/ZxBoot.py`）
 - 公告：`App/Adapters/pzhunews/`（`Src/Boot/PzhuNewsBoot.py`）
+- 公寓外网：尚无适配器，文档见 [`dormitory/`](dormitory/README.md)
+- 学工办公平台：尚无适配器，文档见 [`workflow/`](workflow/README.md)；登录后数据属 L1，接入需设计评审
+- 学工门户群 / VSB 站点群：尚无独立适配器，文档见 [`portal/`](portal/README.md)、[`vsb-sites/`](vsb-sites/README.md)；站点全景与连通性校验见 [`../Reference/校方站点清单.md`](../Reference/校方站点清单.md)

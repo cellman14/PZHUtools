@@ -71,9 +71,8 @@ def _stamp_key(text: str) -> str:
 
 
 # ── 行 → 模型 ───────────────────────────────────────────────────────
-def _todo_from_work(row: dict) -> Todo:
+def _todo_from_work(row: dict, url: str | None) -> Todo:
     title = str(row.get("title") or "")
-    url = _opt_str(row.get("url"))
     return Todo(
         id=_row_id("chaoxing:work", row.get("taskref_id"), title, url),
         title=title,
@@ -85,9 +84,8 @@ def _todo_from_work(row: dict) -> Todo:
     )
 
 
-def _todo_from_exam(row: dict) -> Todo:
+def _todo_from_exam(row: dict, url: str | None) -> Todo:
     title = str(row.get("title") or "")
-    url = _opt_str(row.get("url"))
     return Todo(
         id=_row_id("chaoxing:exam", row.get("taskref_id"), title, url),
         title=title,
@@ -97,6 +95,15 @@ def _todo_from_exam(row: dict) -> Todo:
         deadline=_opt_str(row.get("deadline")),
         url=url,
     )
+
+
+def _desktop_url(links: dict, row: dict, class_key: str, kind: str) -> str | None:
+    """待办链接取桌面课程入口（作业 pageHeader=8 / 考试 9），不用手机端 URL。"""
+    key = (
+        f"{str(row.get('course_id') or '').strip()}:"
+        f"{str(row.get(class_key) or '').strip()}"
+    )
+    return _opt_str((links.get(key) or {}).get(kind))
 
 
 def _todo_order(todo: Todo) -> tuple:
@@ -195,10 +202,17 @@ class Data:
         try:
             works = source.pending_works(include_done=include_done)
             exams = source.pending_exams(include_done=include_done)
+            links = source.course_links() if (works or exams) else {}
         except AuthRequired:
             return []
-        rows = [_todo_from_work(row) for row in works]
-        rows += [_todo_from_exam(row) for row in exams]
+        rows = [
+            _todo_from_work(row, _desktop_url(links, row, "clazz_id", "work"))
+            for row in works
+        ]
+        rows += [
+            _todo_from_exam(row, _desktop_url(links, row, "class_id", "exam"))
+            for row in exams
+        ]
         return sorted(rows, key=_todo_order)
 
     # ── 消息 ──────────────────────────────────────────────────────

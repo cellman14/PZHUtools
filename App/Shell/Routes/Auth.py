@@ -13,6 +13,7 @@ from typing import Any
 from flask import Blueprint, request
 
 from Capabilities.Accounts.Capability import PROVIDER_SOURCES
+from Kernel.Clock import now_iso
 from Kernel.exceptions import AppError, AuthRequired, ConfigError
 from Shell.Http import ACCOUNTS_KEY, DB_PATH_KEY, ApiError, extension, ok_response
 
@@ -41,8 +42,8 @@ def _audit(action: str, target: str, detail: str = "") -> None:
             with conn:
                 conn.execute(
                     "INSERT INTO audit_log (tool_id, action, target, detail, created_at) "
-                    "VALUES (NULL, ?, ?, ?, datetime('now'))",
-                    (action, target, detail[:120]),
+                    "VALUES (NULL, ?, ?, ?, ?)",
+                    (action, target, detail[:120], now_iso()),
                 )
     except sqlite3.Error:
         pass
@@ -101,7 +102,9 @@ def build_blueprint() -> Blueprint:
             raise ApiError("invalid_request", "请求体须为 JSON 对象")
         username = str(body.get("username") or "").strip()
         secret_value = str(body.get("password") or "")
-        if not username or not secret_value:
+        if bool(username) != bool(secret_value):
+            raise ApiError("invalid_request", "账号和密码必须同时填写")
+        if not username and provider != "jwci":
             raise ApiError("invalid_request", "请填写账号与密码")
         manager = extension(ACCOUNTS_KEY)
         return _call(

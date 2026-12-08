@@ -707,6 +707,23 @@ class ToolRuntime:
             raise ToolError(f"工具 {tool_id} 未启用")
         return record.context
 
+    # ── iframe 页面（高级模式） ───────────────────────────────────
+    def iframe_root(self, tool_id: str) -> Path | None:
+        """工具 iframe 页面的静态根目录；不满足条件时返回 ``None``。
+
+        同时满足三条才返回路径：工具已启用、清单声明 ``ui = ["iframe"]``、
+        工具目录下有 ``static/index.html``。调用方拿到 ``None`` 必须按 404
+        处理，不要回退到工具目录或宿主目录——那会把 ``tool.toml`` 与源码
+        暴露成静态文件。
+        """
+        record = self._by_id.get(tool_id)
+        if record is None or record.state != "enabled" or record.manifest is None:
+            return None
+        if "iframe" not in record.manifest.requires.ui:
+            return None
+        root = record.directory / "static"
+        return root if (root / "index.html").is_file() else None
+
     # ── 页面与动作 ────────────────────────────────────────────────
     def invoke_page(self, tool_id: str, name: str) -> dict:
         """渲染工具页面；工具未注册该页面时抛 ``PageNotFound``。"""
@@ -717,6 +734,7 @@ class ToolRuntime:
         page = registry.page(tool_id, name)
         if page is None:
             raise PageNotFound(f"工具 {tool_id} 没有页面 {name}")
+        registry.begin_page_render(tool_id)
         try:
             schema = page.render(context)
         except Exception as exc:  # noqa: BLE001 - 工具崩溃不伤宿主
@@ -759,6 +777,7 @@ class ToolRuntime:
 
     def report(self) -> list[dict]:
         """工具状态列表，供 Shell 的 ``/api/tools`` 消费。"""
+        builtin_root = Paths.builtin_tools_dir()
         items: list[dict] = []
         for record in self._records:
             manifest = record.manifest
@@ -767,11 +786,17 @@ class ToolRuntime:
             items.append({
                 "id": tool_id,
                 "name": manifest.name if manifest else record.directory.name,
+                "summary": manifest.summary if manifest else "",
                 "version": manifest.version if manifest else "",
                 "api": manifest.api if manifest else 0,
                 "state": record.state,
                 "error": record.error,
                 "faults": record.faults,
+                "source": (
+                    "builtin"
+                    if builtin_root in record.directory.parents
+                    else "community"
+                ),
                 "capabilities": manifest.requires.as_dict() if manifest else {},
                 "pages": pages,
             })

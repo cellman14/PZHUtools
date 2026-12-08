@@ -25,11 +25,14 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   `Runtime/Loader.py` 的 `ToolRuntime` 负责发现、加载与生命周期，
   `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。
 - 工具 SDK（P1.1–P1.6）已完成，业务能力 20 个方法与 UI 13 个方法由
-  `Tests/Runtime/ContractTest.py` 冻结。四个内置工具已迁移到
-  `App/BuiltinTools/`（timetable / tasks / inbox / news），只依赖公开
-  `Context`，由 `Tests/Runtime/BuiltinToolsTest.py` 的导入审计守护。
-  `Examples/hello` 与 `pzhutools-tool-template/` 可直接复制为工具起点；
-  `pzhutools dev <dir>` 提供热重载、临时数据库与终端堆栈（P1.5）。
+  `Tests/Runtime/ContractTest.py` 冻结。四个内置工具在 `App/BuiltinTools/`
+  （timetable / tasks / inbox / news），只依赖公开 `Context`，由
+  `Tests/Runtime/BuiltinToolsTest.py` 的导入审计守护。
+  `Examples/toolbox` 是社区工具示例：声明 `ui = ["iframe"]`，Python 侧空实现，
+  页面由 `static/` 承载，宿主在 `/tools/pzhutools/toolbox/` 提供并加 CSP 沙箱
+  （见 6.3）。`Examples/hello` 是最小示例，`pzhutools-tool-template/` 可直接复制
+  为工具起点；`pzhutools dev <dir>` 提供热重载、临时数据库与终端堆栈（P1.5）。
+  已安装的社区工具放 `data/tools/<工具名>/`，`serve` 与内置目录一起扫描。
   旧 `App/Plugin/` 插件运行时仍保留，面板继续可用；新功能一律写工具，
   不再新增插件。
 - Shell（P0.6）已完成：`App/Shell/App.py` 是唯一的 Flask 应用工厂，
@@ -99,7 +102,7 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - `App/Runtime/` — 加载、权限、隔离、调度
 - `App/Shell/` — Flask 入口、HTTP 路由、CLI
 - `App/BuiltinTools/` — 随宿主分发的四个内置工具（timetable / tasks / inbox / news）
-- `Examples/` — 示例工具，受测试保护；`hello` 是最小可运行示例
+- `Examples/` — 示例工具，受测试保护；`hello` 是最小可运行示例，`toolbox` 是 iframe 社区工具示例
 - `pzhutools-tool-template/` — 工具模板仓库根，含 smoke test 与 CI
 - `Tests/` — 测试
 - `Docs/` — 文档
@@ -155,7 +158,7 @@ http = ["example.com"]     # 只写主机名，校外只允许 HTTPS
 storage = ["kv"]           # kv / files
 jobs = true
 notify = true
-ui = ["page"]              # page / settings
+ui = ["page"]              # page / settings / iframe
 ```
 
 - 能力按清单声明注入。未声明的能力不得出现：访问抛 `CapabilityNotDeclared`。
@@ -182,6 +185,10 @@ ui = ["page"]              # page / settings
 - `ui = ["page"]` 才能 `register_page`；按钮与表单回调自动注册为动作，
   路由为 `POST /api/tools/<id>/action/<name>`，返回 `{"reload": True}`
   表示让前端重新取页面。
+- `ui = ["iframe"]` 的工具用自带页面：`static/index.html` 是入口，宿主挂到
+  `GET /tools/<作者>/<工具>/<路径>`，响应带 CSP `sandbox`（没有
+  `allow-same-origin`），页面读不到宿主 API、Cookie 与存储。只服务 `static/`
+  内的文件；未启用、未声明或没有入口一律 404。能用 Schema 表达就不要开 iframe。
 
 ### 6.4 契约与文档
 

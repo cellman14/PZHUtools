@@ -25,6 +25,7 @@
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 贡献方式与评审标准 |
 | [SECURITY.md](../SECURITY.md) | 威胁模型、漏洞报告、已知限制 |
 | [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | 行为准则 |
+| [校方站点清单](Reference/校方站点清单.md) | 校方/内网站点盘点、连通性校验、与接口文档的对应 |
 
 ## 阅读路径
 
@@ -50,4 +51,4 @@ AGENTS.md → 总体设计 → 模块划分 → 路线图 → 对应指南
 - `HowTo/运行与登录.md` — 旧版使用说明
 - `HowTo/编写与分享插件.md` — 旧插件教程
 - `Explanation/迁移与回退取舍.md` — 旧迁移决策
-- `api/` — 上游接口逆向记录，迁移后并入 `Adapters/` 文档
+- `api/` — 上游接口逆向记录（含 `dormitory/`、`workflow/`、`portal/`、`vsb-sites/` 等新增分组），站点全景见[校方站点清单](Reference/校方站点清单.md)

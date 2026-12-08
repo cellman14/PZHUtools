@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#d9ebe1" />
+    <title>格式转换 · 攀大工具箱</title>
+    <link rel="icon" type="image/svg+xml" href="/tools/pzhutools/toolbox/pzhutools.svg" />
+    <link rel="stylesheet" href="/tools/pzhutools/toolbox/style.css" />
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true">
+      <symbol id="icon-toolbox" viewBox="0 0 24 24"><path d="M3 8h18v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></symbol>
+      <symbol id="icon-doc" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></symbol>
+      <symbol id="icon-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 5l-2 14"/></symbol>
+      <symbol id="icon-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></symbol>
+    </svg>
+    <main class="main-content">
+      <div class="screen-stack">
+        <section class="screen" data-screen-view="toolbox" aria-labelledby="toolbox-screen-title">
+          <div class="screen-heading toolbox-heading">
+            <div class="toolbox-heading-copy">
+              <h1 id="toolbox-screen-title">工具箱</h1>
+              <p>全部转换在本机完成，文件不会上传。</p>
+            </div>
+            <img class="toolbox-mascot" id="toolbox-mascot" src="/tools/pzhutools/toolbox/theme/toolbox/toolbox-mascot.webp" alt="" width="74" height="104" loading="lazy" decoding="async" />
+          </div>
+
+          <div id="toolbox-landing">
+            <div class="toolbox-toolbar">
+              <label class="toolbox-search" for="toolbox-search">
+                <span class="sr-only">搜索工具</span>
+                <input id="toolbox-search" type="search" placeholder="搜索工具" autocomplete="off" />
+              </label>
+              <div class="toolbox-categories" id="toolbox-categories" role="group" aria-label="工具分类"></div>
+            </div>
+            <div class="toolbox-grid" id="toolbox-grid" aria-live="polite"></div>
+            <div class="empty-state compact-empty toolbox-empty-search" id="toolbox-empty" hidden>
+              <img class="toolbox-empty-art" src="/tools/pzhutools/toolbox/theme/toolbox/toolbox-empty-search.webp" alt="" width="152" height="90" loading="lazy" decoding="async" />
+              <div>
+                <strong>没有匹配的工具</strong>
+                <span>换个关键词或分类。</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="toolbox-workspace" hidden>
+            <button class="text-button toolbox-back" id="toolbox-back" type="button"><span aria-hidden="true">←</span> 返回工具箱</button>
+            <div class="toolbox-work-head">
+              <div class="section-icon" id="toolbox-tool-icon" aria-hidden="true"></div>
+              <div class="toolbox-work-copy">
+                <h2 id="toolbox-tool-title">工具</h2>
+              </div>
+            </div>
+
+            <div class="panel toolbox-work-panel">
+              <div class="toolbox-tabs" role="tablist" aria-label="转换模式">
+                <button class="tab active" id="toolbox-mode-single" data-toolbox-mode="single" type="button" role="tab" aria-selected="true">单文件</button>
+                <button class="tab" id="toolbox-mode-batch" data-toolbox-mode="batch" type="button" role="tab" aria-selected="false">批量</button>
+              </div>
+
+              <div id="toolbox-single">
+                <div id="toolbox-single-body"></div>
+              </div>
+
+              <div id="toolbox-batch" hidden>
+                <label class="toolbox-dropzone" id="toolbox-batch-dropzone" for="toolbox-batch-input">
+                  <img class="toolbox-dropzone-art" src="/tools/pzhutools/toolbox/theme/toolbox/toolbox-dropzone.webp" alt="" width="104" height="80" loading="lazy" decoding="async" />
+                  <strong>拖入文件或点击选择</strong>
+                  <span id="toolbox-batch-hint">支持多选</span>
+                  <input id="toolbox-batch-input" type="file" multiple hidden />
+                </label>
+                <div id="toolbox-batch-options" class="toolbox-options"></div>
+                <div class="toolbox-batch-actions">
+                  <button class="primary-button" id="toolbox-batch-run" type="button">开始转换</button>
+                  <button class="outline-button" id="toolbox-batch-clear" type="button">清空队列</button>
+                  <button class="outline-button" id="toolbox-batch-download" type="button" disabled><img class="toolbox-seal" id="toolbox-batch-seal" src="/tools/pzhutools/toolbox/theme/toolbox/toolbox-zip-seal.webp" alt="" width="20" height="20" loading="lazy" decoding="async" hidden />下载 ZIP</button>
+                </div>
+                <p class="toolbox-status" id="toolbox-batch-status" role="status" hidden></p>
+                <div class="toolbox-progress" id="toolbox-batch-progress" hidden><span></span></div>
+                <div class="toolbox-queue" id="toolbox-batch-queue"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="/tools/pzhutools/toolbox/scripts/shim.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/vendor.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/math.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/common.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/registry.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/tool-mdtoword.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/tool-docx-to-markdown.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/tool-html-to-markdown.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/tool-text-to-markdown.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/tool-excel-to-csv.js"></script>
+    <script src="/tools/pzhutools/toolbox/scripts/toolbox/ui.js"></script>
+  </body>
+</html>

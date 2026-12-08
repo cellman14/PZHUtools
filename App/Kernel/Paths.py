@@ -109,6 +109,16 @@ def db_path() -> Path:
     return data_dir() / "pzhutools.db"
 
 
+def community_tools_dir() -> Path:
+    """已安装的社区工具根目录（``data/tools/``）；不进仓库，随运行数据走。"""
+    return data_dir() / "tools"
+
+
+def tool_roots() -> list[Path]:
+    """工具扫描根目录：内置工具在前，已安装的社区工具在后。"""
+    return [builtin_tools_dir(), community_tools_dir()]
+
+
 def backups_dir() -> Path:
     """迁移前自动备份的落点（``data/backups/``）。"""
     return data_dir() / "backups"

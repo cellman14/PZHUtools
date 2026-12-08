@@ -214,6 +214,11 @@ def _run_dev(argv: list[str]) -> int:
                 f"页面：http://{options.host}:{options.port}"
                 f"/api/tools/{item['id']}/page/{page['name']}"
             )
+        if toolbox.runtime.iframe_root(item["id"]) is not None:
+            print(
+                f"独立页面：http://{options.host}:{options.port}"
+                f"/tools/{item['id']}/"
+            )
     print("修改 .py / tool.toml 会自动重载；Ctrl+C 退出。")
     try:
         app.run(

@@ -36,6 +36,8 @@ class DefaultLayoutTest(unittest.TestCase):
         self.assertEqual(Paths.library_root(), APP / "Adapters")
         self.assertEqual(Paths.plugin_root(), APP / "Plugin")
         self.assertEqual(Paths.builtin_tools_dir(), APP / "BuiltinTools")
+        self.assertEqual(Paths.community_tools_dir(), ROOT / "data" / "tools")
+        self.assertEqual(Paths.tool_roots(), [APP / "BuiltinTools", ROOT / "data" / "tools"])
 
     def test_vault_and_plugin_storage_are_gitignored_locations(self):
         self.assertEqual(Paths.vault_dir(), APP / "Capabilities" / "Accounts" / "storage" / "vault")
@@ -55,6 +57,7 @@ class EnvOverrideTest(unittest.TestCase):
         with patch.dict(os.environ, {"PZHUTOOLS_DATA_DIR": str(ROOT / "run")}):
             self.assertEqual(Paths.vault_dir(), ROOT / "run" / "vault")
             self.assertEqual(Paths.plugin_storage("news"), ROOT / "run" / "plugins" / "news")
+            self.assertEqual(Paths.community_tools_dir(), ROOT / "run" / "tools")
 
     def test_static_override(self):
         with patch.dict(os.environ, {"PZHUTOOLS_STATIC_DIR": str(ROOT / "Docs")}):
@@ -78,6 +81,7 @@ class FrozenLayoutTest(unittest.TestCase):
         self.assertEqual(Paths.plugin_storage("feed"), self.base / "plugins" / "feed")
         self.assertEqual(Paths.plugin_root(), self.base / "Plugin")
         self.assertEqual(Paths.builtin_tools_dir(), self.base / "BuiltinTools")
+        self.assertEqual(Paths.community_tools_dir(), self.base / "data" / "tools")
 
     def test_builtin_tools_prefers_bundle(self):
         tmp = Path(tempfile.mkdtemp()).resolve()

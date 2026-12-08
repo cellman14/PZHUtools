@@ -102,6 +102,14 @@ class ManifestConsistencyTest(unittest.TestCase):
         self.assertEqual(requires["data"], ["todo"])
         self.assertEqual(requires["ui"], ["page"])
 
+    def test_toolbox_example_is_an_iframe_tool(self):
+        directory = ROOT / "Examples" / "toolbox"
+        data = self._read(directory)
+        self.assertEqual(data["tool"]["api"], 1)
+        self.assertEqual(data["tool"]["id"], "pzhutools/toolbox")
+        self.assertEqual(data["requires"]["ui"], ["iframe"])
+        self.assertTrue((directory / "static" / "index.html").is_file())
+
     def test_template_manifest_is_valid_shape(self):
         directory = ROOT / "pzhutools-tool-template"
         data = self._read(directory)

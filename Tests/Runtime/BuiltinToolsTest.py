@@ -262,5 +262,47 @@ class ImportAuditTest(unittest.TestCase):
                     self.assertNotIn(name, FORBIDDEN_IMPORTS, f"{path} 导入了 {name}")
 
 
+class ToolboxExampleTest(unittest.TestCase):
+    """社区工具示例：声明 iframe 并自带静态页面，不作为内置工具分发。"""
+
+    def setUp(self):
+        self.toolbox = build_toolbox(
+            {"accounts": FakeAccounts(), "data": FakeData()},
+            roots=ROOT / "Examples",
+            include=("toolbox",),
+        )
+        self.toolbox.runtime.load_all()
+        self.addCleanup(self.toolbox.runtime.teardown_all)
+
+        def purge():
+            for name in [n for n in sys.modules if n.startswith("pzhutools_tool_")]:
+                sys.modules.pop(name, None)
+
+        self.addCleanup(purge)
+
+    def test_example_is_an_iframe_tool(self):
+        record = self.toolbox.runtime.get("pzhutools/toolbox")
+        self.assertIsNotNone(record)
+        self.assertEqual(record.state, "enabled")
+        self.assertIn("iframe", record.manifest.requires.ui)
+        self.assertEqual(
+            self.toolbox.runtime.iframe_root("pzhutools/toolbox"),
+            ROOT / "Examples" / "toolbox" / "static",
+        )
+
+    def test_example_ships_entry_and_shim(self):
+        root = self.toolbox.runtime.iframe_root("pzhutools/toolbox")
+        self.assertTrue((root / "index.html").is_file())
+        self.assertTrue((root / "scripts" / "toolbox" / "ui.js").is_file())
+        shim = (root / "scripts" / "shim.js").read_text(encoding="utf-8")
+        for declared in (
+            "function $(",
+            "function escapeHtml(",
+            "function escapeAttr(",
+            "function showToast(",
+        ):
+            self.assertIn(declared, shim)
+
+
 if __name__ == "__main__":
     unittest.main()

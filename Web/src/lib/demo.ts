@@ -1,0 +1,126 @@
+/** 演示数据（合成，不含真实账号与真实抓包内容），仅 ?demo=1 时使用。 */
+import type { Course, Message, News, Schedule, Status, Todo, ToolRecord } from './api';
+import { addDays, dateKey, pad2 } from './format';
+
+function at(offsetDays: number, hour: number, minute: number): string {
+  const date = addDays(new Date(), offsetDays);
+  return `${dateKey(date)}T${pad2(hour)}:${pad2(minute)}:00`;
+}
+
+export const demoStatus: Status = {
+  accounts: { chaoxing: 'logged_in', jwci: 'logged_in', zx: 'logged_in' },
+  providers: [
+    { id: 'chaoxing', label: '学习通', auth: 'cookies' },
+    { id: 'jwci', label: '教务系统', auth: 'cookies' },
+    { id: 'zx', label: '企业微信/智行', auth: 'token' },
+  ],
+  tools: 4,
+  migration: { schema_version: 1, legacy_import_at: '2026-12-07T02:00:00+08:00' },
+};
+
+export const demoTodos: Todo[] = [
+  { id: 't1', title: '提交《数据结构》实验报告三', course: '数据结构', kind: 'work', status: '待提交', deadline: at(0, 23, 59), url: null, level: 'L1' },
+  { id: 't2', title: '复习 Unit 6 听力并完成跟读', course: '大学英语（三）', kind: 'work', status: '待提交', deadline: at(0, 22, 0), url: null, level: 'L1' },
+  { id: 't3', title: '计算机网络 第三章习题 3-1 ~ 3-12', course: '计算机网络', kind: 'work', status: '待提交', deadline: at(1, 12, 0), url: null, level: 'L1' },
+  { id: 't4', title: '概率论作业 5.1 ~ 5.8', course: '概率论', kind: 'work', status: '待提交', deadline: at(3, 23, 59), url: null, level: 'L1' },
+  { id: 't5', title: '软件工程课程设计组队报名', course: '软件工程', kind: 'work', status: '待提交', deadline: at(9, 23, 59), url: null, level: 'L1' },
+  { id: 't6', title: '提交体育免测申请', course: '体育', kind: 'work', status: '已逾期', deadline: at(-3, 23, 59), url: null, level: 'L1' },
+];
+
+export const demoMessages: Message[] = [
+  { id: 'm1', title: '李慧 发布《数据结构》实验四通知', sender: '学习通知', sent_at: at(0, 10, 30), unread: true, summary: '实验四（图的遍历）已发布，请在 12 月 12 日 23:59 前提交。报告需包含邻接表构建、DFS 与 BFS 遍历序列与复杂度分析。', url: null, level: 'L1' },
+  { id: 'm2', title: '2026-2027 学年第二学期选课预通知', sender: '教务通知', sent_at: at(-1, 16, 20), unread: true, summary: '第二学期选课将于 12 月 15 日 12:00 开放，分三轮进行。请提前核对培养方案中的学分要求。', url: null, level: 'L1' },
+  { id: 'm3', title: '图书馆座位预约系统维护通知', sender: '图书馆', sent_at: at(-1, 9, 5), unread: true, summary: '12 月 9 日 00:00 – 06:00 系统进行例行维护，期间无法预约与签到。已预约座位自动保留。', url: null, level: 'L1' },
+  { id: 'm4', title: '《计算机网络》第三次作业已批改', sender: '陈立', sent_at: at(-2, 15, 0), unread: false, summary: '第三次作业已批改完成，平均分 82.4。第 3-7 题失分较多，课上会集中讲解。', url: null, level: 'L1' },
+];
+
+export const demoNews: News[] = [
+  { id: 'n1', channel: 'tzgg', title: '关于 2026-2027 学年第二学期选课工作的通知', url: 'https://www.pzhu.cn/', published_at: dateKey(new Date()), department: '教务处', summary: '选课分三轮进行。', level: 'L0' },
+  { id: 'n2', channel: 'pdyw', title: '冬季校园招聘会将于 12 月 18 日举行', url: 'https://www.pzhu.cn/', published_at: dateKey(addDays(new Date(), -1)), department: '招生就业处', summary: '86 家企业参会。', level: 'L0' },
+  { id: 'n3', channel: 'board', title: '图书馆元旦开放时间调整', url: 'https://board.pzhu.cn/', published_at: dateKey(addDays(new Date(), -2)), department: '图书馆', summary: '开放时间见馆内公告。', level: 'L0' },
+];
+
+const RAW: Array<[number, string, string, string, string, string]> = [
+  [1, '08:00-09:40', '第一节', '高等数学（A）', '张明远', '明理楼 A302'],
+  [1, '10:10-11:50', '第三节', '数据结构', '李慧', '信息楼 B205'],
+  [1, '15:00-16:40', '第五节', '软件工程', '吴凡', '信息楼 B210'],
+  [2, '08:00-09:40', '第一节', '大学英语（三）', '王倩', '外语楼 C101'],
+  [2, '10:10-11:50', '第三节', '数据结构', '李慧', '信息楼 B205'],
+  [2, '15:00-16:40', '第五节', '计算机网络', '陈立', '信息楼 B401'],
+  [2, '17:00-18:40', '第七节', '体育（羽毛球）', '刘洋', '体育馆'],
+  [2, '19:00-20:40', '第九节', '人工智能导论', '郑楠', '信息楼 B108'],
+  [3, '08:00-09:40', '第一节', '概率论与数理统计', '赵敏', '明理楼 A201'],
+  [3, '10:10-11:50', '第三节', '操作系统', '周涛', '信息楼 B307'],
+  [3, '15:00-16:40', '第五节', '中国近现代史纲要', '孙浩', '明理楼 A105'],
+  [4, '08:00-09:40', '第一节', '高等数学（A）', '张明远', '明理楼 A302'],
+  [4, '10:10-11:50', '第三节', '计算机网络', '陈立', '信息楼 B401'],
+  [4, '19:00-20:40', '第九节', '人工智能导论', '郑楠', '信息楼 B108'],
+  [5, '08:00-09:40', '第一节', '大学英语（三）', '王倩', '外语楼 C101'],
+  [5, '10:10-11:50', '第三节', '软件工程', '吴凡', '信息楼 B210'],
+  [5, '17:00-18:40', '第七节', '体育（羽毛球）', '刘洋', '体育馆'],
+];
+
+const monday = new Date();
+monday.setDate(monday.getDate() - ((monday.getDay() || 7) - 1));
+monday.setHours(0, 0, 0, 0);
+const week1 = addDays(monday, -13 * 7);
+
+const weekly = RAW.map(([day, time, period, course, teacher, room]) => ({
+  week: 14,
+  day_index: day,
+  date: dateKey(addDays(monday, day - 1)),
+  time,
+  period,
+  course: `${course} · ${teacher}`,
+  room,
+}));
+
+export const demoSchedule: Schedule = {
+  semester: '2026 秋季学期',
+  week1_monday: dateKey(week1),
+  weekly,
+  daily: weekly,
+  reason: null,
+  level: 'L1',
+};
+
+export const demoCourses: Course[] = Array.from(new Set(RAW.map((row) => row[3]))).map((name, index) => {
+  const row = RAW.find((item) => item[3] === name)!;
+  return {
+    id: `demo-course-${index}`,
+    name,
+    teacher: row[4],
+    room: row[5],
+    weekday: row[0],
+    periods: row[2],
+    weeks: '1-18',
+    level: 'L1',
+  };
+});
+
+export const demoTools: ToolRecord[] = [
+  {
+    id: 'pzhutools/timetable', name: '课表', version: '1.0.0', api: 1, state: 'enabled',
+    summary: '周课表、当前周次与今日课程',
+    capabilities: { data: ['schedule'], ui: ['page'] },
+    pages: [{ name: 'index', title: '课表' }],
+  },
+  {
+    id: 'pzhutools/tasks', name: '待办', version: '1.0.0', api: 1, state: 'enabled',
+    summary: '待办列表、状态与截止倒计时',
+    capabilities: { data: ['todo'], ui: ['page'] },
+    pages: [{ name: 'index', title: '待办' }],
+  },
+  {
+    id: 'pzhutools/inbox', name: '收件箱', version: '1.0.0', api: 1, state: 'enabled',
+    summary: '消息列表与未读数',
+    capabilities: { data: ['message'], ui: ['page'] },
+    pages: [{ name: 'index', title: '收件箱' }],
+  },
+  {
+    id: 'pzhutools/news', name: '校园公告', version: '1.0.0', api: 1, state: 'enabled',
+    summary: '公告频道筛选与手动刷新',
+    capabilities: { data: ['news'], ui: ['page'] },
+    pages: [{ name: 'index', title: '校园公告' }],
+  },
+];

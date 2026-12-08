@@ -19,7 +19,7 @@ def _render(ctx) -> dict:
             {
                 "title": ("● " if message.unread else "") + message.title,
                 "subtitle": f"{message.sender} · {message.sent_at or '时间未知'}",
-                "meta": message.summary[:80],
+                "meta": message.summary or None,
                 "url": message.url,
                 "level": "L1",
             }

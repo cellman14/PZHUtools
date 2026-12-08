@@ -1,0 +1,17 @@
+{
+  "name": "pzhutools-web",
+  "private": true,
+  "version": "0.6.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "svelte": "^5.60.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

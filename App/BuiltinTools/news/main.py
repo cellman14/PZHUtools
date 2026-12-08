@@ -50,7 +50,7 @@ def _render(ctx) -> dict:
                 "subtitle": " · ".join(
                     part for part in (item.department, item.published_at) if part
                 ) or item.channel,
-                "meta": item.summary[:80],
+                "meta": item.summary or None,
                 "url": item.url,
                 "level": "L0",
             }
