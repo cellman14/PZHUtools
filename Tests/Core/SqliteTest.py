@@ -33,6 +33,13 @@ DESIGN_TABLES = {
     "devices",
 }
 
+DESIGN_INDEXES = {
+    "idx_feed_channel_kind",
+    "idx_feed_deadline",
+    "idx_feed_events_item",
+    "idx_audit_tool",
+}
+
 
 class DbCase(unittest.TestCase):
     def setUp(self):
@@ -73,6 +80,39 @@ class FreshDatabaseTest(DbCase):
             for row in self.rows("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
         self.assertTrue(DESIGN_TABLES.issubset(names), names)
+
+    def test_all_design_indexes_exist(self):
+        self.migrate()
+        names = {
+            row["name"]
+            for row in self.rows("SELECT name FROM sqlite_master WHERE type = 'index'")
+        }
+        self.assertTrue(DESIGN_INDEXES.issubset(names), names)
+
+    def test_identity_columns_are_unique(self):
+        self.migrate()
+        conn = Sqlite.connect(self.db)
+        try:
+            conn.execute(
+                "INSERT INTO feed_items (id, channel, kind, native_id, title,"
+                " created_at, updated_at) VALUES ('i1', 'c', 'todo', 'n1', 't', 'now', 'now')"
+            )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO feed_items (id, channel, kind, native_id, title,"
+                    " created_at, updated_at) VALUES ('i2', 'c', 'todo', 'n1', 't2', 'now', 'now')"
+                )
+            conn.execute(
+                "INSERT INTO news (id, channel, native_id, title, url, fetched_at)"
+                " VALUES ('n1', 'board', 'b1', 't', 'https://example/1', 'now')"
+            )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO news (id, channel, native_id, title, url, fetched_at)"
+                    " VALUES ('n2', 'board', 'b1', 't2', 'https://example/2', 'now')"
+                )
+        finally:
+            conn.close()
 
     def test_wal_and_foreign_keys_enabled(self):
         self.migrate()

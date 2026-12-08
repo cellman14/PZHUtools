@@ -20,20 +20,14 @@ if str(_APP) not in sys.path:
 
 
 def _init_database(log) -> None:
-    """启动时把库升到最新结构。
+    """启动时把库升到最新结构；失败向上抛，由 ``_run_server`` 转成退出码。
 
-    失败只记错误不退出：P0.6 之前没有 Shell 路由直接读这个库，为它让旧面板
-    起不来是本末倒置。P0.4 起 Data 能力只读这个库（公告归档、课表缓存），
-    读不到时它返回空集合；等 P0.6 的路由表把 Data 暴露成 ``/api/data/*``，
-    这里改成硬失败。
+    P0.6 的 ``/api/data/*``、设置、审计与设备配对都依赖这个库，带着坏库启动
+    只会给出一堆看似成功实则空数据的响应。
     """
     from Kernel import Paths, Sqlite
 
-    try:
-        result = Sqlite.migrate(Paths.db_path())
-    except Exception as exc:  # noqa: BLE001 - 启动阶段任何库错误都不能阻断服务
-        log.error("db_init_failed", path=str(Paths.db_path()), error=f"{type(exc).__name__}: {exc}")
-        return
+    result = Sqlite.migrate(Paths.db_path())
     if result.applied:
         log.info(
             "db_migrated",
@@ -121,12 +115,18 @@ def _run_server() -> int:
     from Capabilities.Data import DataSources
     from Kernel import Config, Paths
     from Kernel.Log import configure, get_logger
-    from Runtime import ToolRuntime, create_app, get_manager
+    from Runtime import ToolRuntime
+    from Shell.App import create_app, get_manager
 
     configure(level=Config.LOG_LEVEL, fmt=Config.LOG_FORMAT)
     log = get_logger("main")
 
-    _init_database(log)
+    try:
+        _init_database(log)
+    except Exception as exc:  # noqa: BLE001 - 启动失败给出人读结论而不是堆栈
+        print(f"数据库初始化失败，已停止启动：{exc}", file=sys.stderr)
+        log.error("db_init_failed", error_type=type(exc).__name__)
+        return 1
 
     vault = Vault()
     accounts = AccountManager(vault)
@@ -138,7 +138,7 @@ def _run_server() -> int:
     # 内置工具仍是旧插件，这里只保证运行时已接通。
     tools = ToolRuntime({"accounts": capabilities.accounts, "data": capabilities.data})
     tools.load_all()
-    app = create_app(accounts, data, capabilities=capabilities)
+    app = create_app(accounts, data, capabilities=capabilities, tools=tools, vault=vault)
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
     log.info("server_started", host=Config.HOST, port=Config.PORT, frozen=Paths.is_frozen())

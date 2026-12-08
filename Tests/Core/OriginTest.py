@@ -1,4 +1,4 @@
-"""Origin：本机来源判定与 CORS 预检头。"""
+"""Origin：本机来源判定与 CORS 预检头（P0.6 起归 Shell）。"""
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,7 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Kernel.network.Origin import origin_allowed, preflight_headers  # noqa: E402
+from Shell.Origin import origin_allowed, preflight_headers  # noqa: E402
 
 
 class OriginAllowedTest(unittest.TestCase):
@@ -31,8 +31,8 @@ class PreflightHeadersTest(unittest.TestCase):
     def test_shape(self):
         headers = preflight_headers("http://127.0.0.1:8768")
         self.assertEqual(headers["Access-Control-Allow-Origin"], "http://127.0.0.1:8768")
-        self.assertEqual(headers["Access-Control-Allow-Methods"], "GET, POST, OPTIONS")
-        self.assertEqual(headers["Access-Control-Allow-Headers"], "Accept, Content-Type")
+        self.assertEqual(headers["Access-Control-Allow-Methods"], "GET, POST, PUT, DELETE, OPTIONS")
+        self.assertEqual(headers["Access-Control-Allow-Headers"], "Accept, Content-Type, Authorization")
         self.assertEqual(headers["Access-Control-Max-Age"], "86400")
 
     def test_wildcard_without_origin(self):

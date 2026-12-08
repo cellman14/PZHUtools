@@ -17,13 +17,8 @@ for path in (APP,):
 from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
 from Capabilities.Data import DataSources  # noqa: E402
-from Runtime import (  # noqa: E402
-    PLUGIN_API_VERSION,
-    create_app,
-    get_manager,
-    plugin_module_name,
-    stop_plugins,
-)
+from Runtime import PLUGIN_API_VERSION, plugin_module_name  # noqa: E402
+from Shell.App import create_app, get_manager, stop_plugins  # noqa: E402
 
 HEALTHY_PLUGIN = '''
 from flask import Blueprint
@@ -369,7 +364,7 @@ class PluginFrameworkTest(unittest.TestCase):
         client = self._make_app().test_client()
         blocked = client.get("/api/plugins", headers={"Origin": "http://evil.example"})
         self.assertEqual(blocked.status_code, 403)
-        self.assertIn("跨站请求被拒绝", blocked.get_json()["error"])
+        self.assertIn("跨站请求被拒绝", blocked.get_json()["error"]["message"])
 
         local = client.get("/api/plugins", headers={"Origin": "http://127.0.0.1:8768"})
         self.assertEqual(local.status_code, 200)
@@ -382,7 +377,7 @@ class PluginFrameworkTest(unittest.TestCase):
         )
         self.assertEqual(preflight.status_code, 204)
         self.assertEqual(
-            preflight.headers["Access-Control-Allow-Methods"], "GET, POST, OPTIONS"
+            preflight.headers["Access-Control-Allow-Methods"], "GET, POST, PUT, DELETE, OPTIONS"
         )
 
     def test_json_404_and_405(self):
@@ -390,11 +385,11 @@ class PluginFrameworkTest(unittest.TestCase):
         missing = client.get("/api/nope")
         self.assertEqual(missing.status_code, 404)
         self.assertFalse(missing.get_json()["ok"])
-        self.assertIn("接口不存在", missing.get_json()["error"])
+        self.assertIn("接口不存在", missing.get_json()["error"]["message"])
 
         wrong_method = client.delete("/api/plugins")
         self.assertEqual(wrong_method.status_code, 405)
-        self.assertIn("请求方法不允许", wrong_method.get_json()["error"])
+        self.assertIn("请求方法不允许", wrong_method.get_json()["error"]["message"])
 
     def test_stop_plugins_safe_without_start(self):
         self._write_plugin("demo", plugin_src=START_STOP_PLUGIN)

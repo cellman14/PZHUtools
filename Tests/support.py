@@ -72,7 +72,7 @@ class AppTestBase(unittest.TestCase):
         from Capabilities.Accounts.Manager import AccountManager
         from Capabilities.Accounts.storage.Vault import Vault
         from Capabilities.Data import DataSources
-        from Runtime import create_app, get_manager
+        from Shell.App import create_app, get_manager
 
         self.vault = Vault(self.tmp / "data" / "vault")
         self.accounts = AccountManager(self.vault)

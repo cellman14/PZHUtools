@@ -17,7 +17,7 @@ for path in (APP,):
 from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
 from Capabilities.Data import DataSources  # noqa: E402
-from Runtime import create_app, get_manager  # noqa: E402
+from Shell.App import create_app, get_manager  # noqa: E402
 
 LEGACY_ROUTES = {
     ("/", "GET"),

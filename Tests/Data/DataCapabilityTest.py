@@ -18,7 +18,7 @@ from Capabilities.Data.Capability import Data  # noqa: E402
 from Kernel import Sqlite  # noqa: E402
 from Kernel.exceptions import AuthRequired, UpstreamError  # noqa: E402
 from Models import Course, Message, News, Schedule, Term, Todo  # noqa: E402
-from Runtime import create_app, get_capabilities  # noqa: E402
+from Shell.App import create_app, get_capabilities  # noqa: E402
 
 
 class FakeXuexitong:
