@@ -5,6 +5,7 @@
     python App/Main.py migrate         建库/升级库并把旧 JSON 分片搬进 SQLite
     python App/Main.py migrate --dry-run  只预演，不写库
     python App/Main.py migrate --force    忽略已迁移标记，重跑一次（不产生重复行）
+    python App/Main.py dev <dir>       只加载指定工具并热重载（见 Shell/Cli.py）
     python App/Main.py --help          显示本说明
 """
 from __future__ import annotations
@@ -115,7 +116,7 @@ def _run_server() -> int:
     from Capabilities.Data import DataSources
     from Kernel import Config, Paths
     from Kernel.Log import configure, get_logger
-    from Runtime import ToolRuntime
+    from Runtime.Toolbox import build_toolbox
     from Shell.App import create_app, get_manager
 
     configure(level=Config.LOG_LEVEL, fmt=Config.LOG_FORMAT)
@@ -134,10 +135,14 @@ def _run_server() -> int:
     # 能力层与旧插件并存：插件仍用 ctx 上的 Manager/DataSources，能力层给
     # P0.6 的路由表用。两者共享同一个 vault，登录状态只有一份。
     capabilities = build_capabilities(accounts, data, vault=vault)
-    # P0.5 工具运行时：扫描 App/BuiltinTools/，没有工具时为空操作。P1.4 前
-    # 内置工具仍是旧插件，这里只保证运行时已接通。
-    tools = ToolRuntime({"accounts": capabilities.accounts, "data": capabilities.data})
-    tools.load_all()
+    # P0.5 工具运行时：扫描 App/BuiltinTools/；P1.3 起 http/storage/jobs/
+    # notify/ui 按工具创建，调度器在 app.run 前显式启动。
+    toolbox = build_toolbox(
+        {"accounts": capabilities.accounts, "data": capabilities.data}
+    )
+    toolbox.runtime.load_all()
+    toolbox.scheduler.start()
+    tools = toolbox.runtime
     app = create_app(accounts, data, capabilities=capabilities, tools=tools, vault=vault)
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
@@ -149,6 +154,7 @@ def _run_server() -> int:
         app.run(host=Config.HOST, port=Config.PORT, debug=False, threaded=True)
     finally:
         manager.stop_all()
+        toolbox.scheduler.stop(wait=False)
         tools.teardown_all()
         accounts.close()
         log.info("server_stopped")
@@ -162,6 +168,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args and args[0] == "migrate":
         return _run_migrate(args[1:])
+    if args and args[0] in ("serve", "dev", "list"):
+        from Shell.Cli import main as cli_main
+
+        return cli_main(args)
     if args:
         print(f"未知参数：{args[0]}（不带参数启动看板）", file=sys.stderr)
         return 2

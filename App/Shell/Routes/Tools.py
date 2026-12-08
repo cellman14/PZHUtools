@@ -1,13 +1,14 @@
 """工具路由：``/api/tools`` 与工具生命周期、页面、动作入口。
 
-P0.6 的工具运行时只有 P0.5 的 MVP：列表、启用、停用可用；安装/卸载属于
-P2，页面与动作依赖 P1.3 的 UI 能力。未开放的端点返回明确错误码，不放空实现。
+P1 起页面与动作走 UI 能力：``GET /api/tools/<id>/page/<name>`` 返回 UI
+Schema，``POST /api/tools/<id>/action/<name>`` 执行已注册动作。安装与卸载
+仍属于 P2，未开放端点返回 ``tool_error`` 而不是假数据。
 """
 from __future__ import annotations
 
-from flask import Blueprint
+from flask import Blueprint, request
 
-from Runtime.Errors import ToolError
+from Runtime.Errors import ActionNotFound, PageNotFound, ToolError
 from Shell.Http import TOOLS_KEY, ApiError, ok_response, optional_extension
 
 
@@ -57,13 +58,28 @@ def build_blueprint() -> Blueprint:
 
     @bp.get("/api/tools/<path:tool_id>/page/<name>")
     def page(tool_id: str, name: str):
-        """UI Schema 页面；UI 能力在 P1.3 落地。"""
-        raise ApiError("not_found", "工具页面需要 UI 能力，将在 P1 开放")
+        """渲染工具页面，返回 UI Schema 字典（级别由页面块自行声明）。"""
+        try:
+            schema = _runtime().invoke_page(tool_id, name)
+        except PageNotFound as exc:
+            raise ApiError("not_found", str(exc)) from exc
+        except ToolError as exc:
+            raise ApiError("tool_error", str(exc)) from exc
+        return ok_response(schema)
 
     @bp.post("/api/tools/<path:tool_id>/action/<name>")
     def action(tool_id: str, name: str):
-        """工具动作；动作注册在 P1 落地。"""
-        raise ApiError("not_found", "工具动作需要 UI 能力，将在 P1 开放")
+        """触发工具动作；请求体作为 ``dict`` 传给 ``on_submit``。"""
+        payload = request.get_json(silent=True)
+        try:
+            result = _runtime().invoke_action(
+                tool_id, name, payload if isinstance(payload, dict) else None
+            )
+        except ActionNotFound as exc:
+            raise ApiError("not_found", str(exc)) from exc
+        except ToolError as exc:
+            raise ApiError("tool_error", str(exc)) from exc
+        return ok_response({"result": result})
 
     return bp
 

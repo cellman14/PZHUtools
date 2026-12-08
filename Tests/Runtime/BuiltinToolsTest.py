@@ -1,0 +1,266 @@
+"""四个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
+from __future__ import annotations
+
+import ast
+import shutil
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "App"
+if str(APP) not in sys.path:
+    sys.path.insert(0, str(APP))
+
+from Models import Message, News, Schedule, Todo  # noqa: E402
+from Runtime.Toolbox import build_toolbox  # noqa: E402
+
+FORBIDDEN_IMPORTS = {
+    "App", "Runtime", "Capabilities", "Kernel", "Shell", "Tools",
+    "requests", "urllib", "http", "socket", "sqlite3", "flask",
+}
+
+
+class FakeAccounts:
+    def status(self, provider: str) -> str:
+        return "logged-in"
+
+    def providers(self) -> list:
+        return []
+
+
+def _today():
+    return datetime.now().astimezone().date()
+
+
+class FakeData:
+    def __init__(self) -> None:
+        today = _today()
+        self._todos = [
+            Todo(
+                id="t1",
+                title="交高数作业",
+                course="高等数学",
+                kind="work",
+                status="未开始",
+                deadline=(today + timedelta(days=3)).isoformat(),
+                url="https://example.test/todo/1",
+            ),
+            Todo(
+                id="t2",
+                title="复习线代",
+                course="线性代数",
+                kind="exam",
+                status="未开始",
+                deadline=(today - timedelta(days=2)).isoformat(),
+                url=None,
+            ),
+        ]
+        self._messages = [
+            Message(
+                id="m1",
+                title="选课通知",
+                sender="教务",
+                sent_at="2026-12-08T08:00:00+08:00",
+                unread=True,
+                summary="请及时确认选课结果",
+                url=None,
+            ),
+            Message(
+                id="m2",
+                title="讲座预告",
+                sender="学院",
+                sent_at=None,
+                unread=False,
+                summary="周五下午有讲座",
+                url=None,
+            ),
+        ]
+        self._news = [
+            News(
+                id="n1",
+                channel="讲座",
+                title="学术讲座：图论",
+                url="https://example.test/news/1",
+                published_at="2026-12-07",
+                department="数学院",
+                summary="周五 14:00 图书馆报告厅",
+            ),
+            News(
+                id="n2",
+                channel="通知",
+                title="关于期末考试安排",
+                url="https://example.test/news/2",
+                published_at="2026-12-06",
+                department="教务处",
+                summary="考试周安排已发布",
+            ),
+        ]
+        week1 = today - timedelta(days=8)
+        self._schedule = Schedule(
+            semester="2026-2027-1",
+            week1_monday=week1.isoformat(),
+            weekly=[
+                {
+                    "week": 2,
+                    "day_index": today.isoweekday(),
+                    "time": "08:00-09:40",
+                    "course": "高等数学",
+                    "room": "A101",
+                }
+            ],
+            daily=[],
+            reason=None,
+        )
+
+    def todos(self, include_done: bool = False) -> list:
+        return list(self._todos)
+
+    def messages(self, since: str | None = None, limit: int = 50) -> list:
+        return list(self._messages)[:limit]
+
+    def news(self, channel: str | None = None, limit: int = 50) -> list:
+        items = [item for item in self._news if channel is None or item.channel == channel]
+        return items[:limit]
+
+    def schedule(self, week: int | None = None) -> Schedule:
+        return self._schedule
+
+    def courses(self) -> list:
+        return []
+
+    def calendar(self) -> list:
+        return []
+
+
+class BuiltinToolsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        patcher = mock.patch.dict(
+            "os.environ", {"PZHUTOOLS_DATA_DIR": str(self.tmp / "data")}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self._purge)
+        self.toolbox = build_toolbox(
+            {"accounts": FakeAccounts(), "data": FakeData()},
+            roots=APP / "BuiltinTools",
+        )
+        self.toolbox.runtime.load_all()
+
+    @staticmethod
+    def _purge() -> None:
+        for name in [n for n in sys.modules if n.startswith("pzhutools_tool_")]:
+            sys.modules.pop(name, None)
+
+    def test_all_four_builtins_are_enabled(self):
+        states = {item["id"]: item["state"] for item in self.toolbox.runtime.report()}
+        self.assertEqual(states, {
+            "pzhutools/inbox": "enabled",
+            "pzhutools/news": "enabled",
+            "pzhutools/tasks": "enabled",
+            "pzhutools/timetable": "enabled",
+        })
+
+    def test_timetable_page(self):
+        page = self.toolbox.runtime.invoke_page("pzhutools/timetable", "index")
+        kinds = [block["type"] for block in page["blocks"]]
+        self.assertIn("table", kinds)
+        self.assertIn("form", kinds)
+        stat = next(b for b in page["blocks"] if b["type"] == "stat")
+        self.assertEqual(stat["label"], "当前周次")
+        self.assertEqual(stat["value"], "第 2 周")
+        course_list = next(b for b in page["blocks"] if b["type"] == "list")
+        self.assertEqual(course_list["items"][0]["title"], "高等数学")
+        table = next(b for b in page["blocks"] if b["type"] == "table")
+        self.assertEqual(len(table["columns"]), 5)
+        self.assertEqual(table["rows"][0][3], "高等数学")
+
+    def test_tasks_page_counts_and_countdown(self):
+        page = self.toolbox.runtime.invoke_page("pzhutools/tasks", "index")
+        stats = {b["label"]: b["value"] for b in page["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats["未完成"], "2")
+        self.assertEqual(stats["已逾期"], "1")
+        items = next(b for b in page["blocks"] if b["type"] == "list")["items"]
+        self.assertEqual(items[0]["meta"], "剩余 3 天")
+        self.assertEqual(items[1]["meta"], "已逾期 2 天")
+
+    def test_inbox_page_unread(self):
+        page = self.toolbox.runtime.invoke_page("pzhutools/inbox", "index")
+        stats = {b["label"]: b["value"] for b in page["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats, {"未读": "1", "消息总数": "2"})
+        items = next(b for b in page["blocks"] if b["type"] == "list")["items"]
+        self.assertEqual(items[0]["title"], "● 选课通知")
+        self.assertEqual(items[1]["title"], "讲座预告")
+
+    def test_news_channel_filter_and_refresh(self):
+        tool_id = "pzhutools/news"
+        page = self.toolbox.runtime.invoke_page(tool_id, "index")
+        form = next(b for b in page["blocks"] if b["type"] == "form")
+        self.assertEqual(form["fields"][0]["options"], ["全部", "讲座", "通知"])
+        self.assertEqual(
+            self.toolbox.runtime.invoke_action(tool_id, form["action"], {"channel": "讲座"}),
+            {"reload": True},
+        )
+        filtered = self.toolbox.runtime.invoke_page(tool_id, "index")
+        stats = {b["label"]: b["value"] for b in filtered["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats["当前频道"], "讲座")
+        self.assertEqual(stats["条目"], "1")
+        titles = next(b for b in filtered["blocks"] if b["type"] == "list")["items"]
+        self.assertEqual([item["title"] for item in titles], ["学术讲座：图论"])
+        button = next(b for b in filtered["blocks"] if b["type"] == "button")
+        result = self.toolbox.runtime.invoke_action(tool_id, button["action"])
+        self.assertTrue(result["reload"])
+        self.assertIn("message", result)
+        self.toolbox.runtime.invoke_action(tool_id, form["action"], {"channel": "全部"})
+        again = self.toolbox.runtime.invoke_page(tool_id, "index")
+        stats = {b["label"]: b["value"] for b in again["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats["条目"], "2")
+
+    def test_hello_example_reads_todos(self):
+        toolbox = build_toolbox(
+            {"accounts": FakeAccounts(), "data": FakeData()},
+            roots=ROOT / "Examples",
+            include=("hello",),
+        )
+        toolbox.runtime.load_all()
+        self.assertEqual(toolbox.runtime.get("pzhutools/hello").state, "enabled")
+        page = toolbox.runtime.invoke_page("pzhutools/hello", "index")
+        items = next(b for b in page["blocks"] if b["type"] == "list")["items"]
+        self.assertEqual([item["title"] for item in items], ["交高数作业", "复习线代"])
+        toolbox.runtime.teardown_all()
+
+    def test_tools_teardown_clears_registry(self):
+        self.toolbox.runtime.teardown_all()
+        for tool_id in ("pzhutools/tasks", "pzhutools/news"):
+            self.assertEqual(self.toolbox.ui.items(tool_id), [])
+
+
+class ImportAuditTest(unittest.TestCase):
+    """四个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
+
+    def test_no_forbidden_imports(self):
+        sources = [path for path in (APP / "BuiltinTools").rglob("*.py")]
+        sources += list((ROOT / "Examples" / "hello").rglob("*.py"))
+        sources = [path for path in sources if "__pycache__" not in path.parts]
+        self.assertGreaterEqual(len(sources), 5)
+        for path in sources:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = [alias.name.split(".")[0] for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    self.assertEqual(node.level, 0, f"{path} 不允许相对导入")
+                    names = [(node.module or "").split(".")[0]]
+                else:
+                    continue
+                for name in names:
+                    self.assertNotIn(name, FORBIDDEN_IMPORTS, f"{path} 导入了 {name}")
+
+
+if __name__ == "__main__":
+    unittest.main()

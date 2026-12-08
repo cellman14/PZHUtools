@@ -23,9 +23,15 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
 - 工具运行时（P0.5）已完成：`Runtime/Manifest.py` 的 `ToolManifest` 解析
   `tool.toml`，`Runtime/Context.py` 的 `ToolContext` 按 `[requires]` 构建，
   `Runtime/Loader.py` 的 `ToolRuntime` 负责发现、加载与生命周期，
-  `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。P0.5 只实现
-  `accounts` 与 `data` 能力；`App/BuiltinTools/` 尚无工具，旧插件运行时保留到
-  P1.4。业务实现仍是迁移前的形态。
+  `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。
+- 工具 SDK（P1.1–P1.6）已完成，业务能力 20 个方法与 UI 13 个方法由
+  `Tests/Runtime/ContractTest.py` 冻结。四个内置工具已迁移到
+  `App/BuiltinTools/`（timetable / tasks / inbox / news），只依赖公开
+  `Context`，由 `Tests/Runtime/BuiltinToolsTest.py` 的导入审计守护。
+  `Examples/hello` 与 `pzhutools-tool-template/` 可直接复制为工具起点；
+  `pzhutools dev <dir>` 提供热重载、临时数据库与终端堆栈（P1.5）。
+  旧 `App/Plugin/` 插件运行时仍保留，面板继续可用；新功能一律写工具，
+  不再新增插件。
 - Shell（P0.6）已完成：`App/Shell/App.py` 是唯一的 Flask 应用工厂，
   `App/Shell/Routes/` 提供模块划分第 6 节的全部 API，`App/Shell/Origin.py`
   负责本机与配对设备来源校验。`Runtime/Factory.py` 与
@@ -35,7 +41,8 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   Kernel 渠道名与工具隔离；`Tests/Shell/DataLevelTest.py` 守护六个数据端点与
   模型的 `level`，并验证 L2 凭据不出站；`Tests/Core/SqliteTest.py` 守护表、
   索引、唯一约束与迁移回滚；`Tests/Data/` 的适配器夹具测试保留，
-  `AdapterParserFixtureTest.py` 覆盖课表与官网公告解析。P1 及以后未开始。
+  `AdapterParserFixtureTest.py` 覆盖课表与官网公告解析。P1 工具 SDK 已收尾，
+  P2（安装器、registry、前端接入）未开始。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 
@@ -91,14 +98,15 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - `App/Capabilities/` — 七个能力
 - `App/Runtime/` — 加载、权限、隔离、调度
 - `App/Shell/` — Flask 入口、HTTP 路由、CLI
-- `App/BuiltinTools/` — 随宿主分发的四个内置工具
-- `Web/` — Svelte + TypeScript 前端源码
-- `Examples/` — 示例工具，受测试保护
+- `App/BuiltinTools/` — 随宿主分发的四个内置工具（timetable / tasks / inbox / news）
+- `Examples/` — 示例工具，受测试保护；`hello` 是最小可运行示例
+- `pzhutools-tool-template/` — 工具模板仓库根，含 smoke test 与 CI
 - `Tests/` — 测试
 - `Docs/` — 文档
 
 `App/Shell/` 已随 P0.6 建立，HTTP 入口在 `App/Shell/App.py`；
-`App/BuiltinTools/` 尚未建立，随 P1.4 落地，在此之前内置功能仍在 `App/Plugin/`。
+内置工具自 P1.4 起运行在 `Runtime` 上，`dev` 模式由 `App/Shell/Cli.py` 提供。
+旧 `App/Plugin/` 仅保留存量插件，不再新增插件。
 
 社区工具安装到运行数据目录，不进仓库。仓库内只有内置工具与示例。
 
@@ -120,13 +128,66 @@ Adapters     chaoxing · jwci · zx · pzhunews
 
 ## 6. 工具 SDK 规则
 
-- 工具由 `tool.toml` + `main.py` 组成，入口是 `setup(ctx)`。
-- 能力按清单声明注入。未声明的能力不得出现：`ctx` 上根本没有该属性。
-- 新增能力方法需要设计评审，业务能力方法总数不得超过 20 个；UI Schema 构造器单独计数。
+### 6.1 起步
+
+```powershell
+# 从模板开始（目录名必须等于 id 的工具名部分）
+Copy-Item -Recurse .\pzhutools-tool-template .\my-tool
+# 改 tool.toml 后启动开发模式；只加载该工具，热重载 .py / tool.toml
+python App\Shell\Cli.py dev .\my-tool
+# 看最小示例
+python App\Shell\Cli.py dev .\Examples\hello
+# 列出内置工具
+python App\Shell\Cli.py list
+```
+
+工具由 `tool.toml` + `main.py` 组成，入口是 `setup(ctx)`。清单 `id` 为
+`作者/工具名`（两段均 `[a-z0-9][a-z0-9-]*`），`api` 只能是 `1`，
+`version` 必须是语义化版本；目录名必须等于工具名部分，ID 冲突时后扫描者
+标记 `invalid`。未知清单字段只记 warning，不拒绝。
+
+### 6.2 能力与预算
+
+```toml
+[requires]
+data = ["todo"]            # todo/message/schedule/course/news/calendar
+http = ["example.com"]     # 只写主机名，校外只允许 HTTPS
+storage = ["kv"]           # kv / files
+jobs = true
+notify = true
+ui = ["page"]              # page / settings
+```
+
+- 能力按清单声明注入。未声明的能力不得出现：访问抛 `CapabilityNotDeclared`。
+- `accounts` 隐式提供，只能查登录状态，不能触发登录。
+- 业务能力共 20 个公开方法（accounts 2、data 6、http 2、storage 6、jobs 3、
+  notify 1）；UI 共 13 个（11 个构造器 + `register_page` / `on_action`）。
+  两套预算由 `Tests/Runtime/ContractTest.py` 冻结，新增方法需设计评审。
 - `api = 1` 内只允许新增，不允许破坏性修改。破坏性变更必须发布 `api = 2`。
+
+### 6.3 权限与隔离
+
 - 工具不得依赖第三方 Python 包；SDK 只暴露标准库能表达的类型。
-- 工具不得写宿主目录、不得读写其他工具目录、不得读 `vault/`。
-- UI 使用 Schema，不返回 HTML。需要自定义界面的工具走受控 iframe 高级模式。
+- 工具不得写宿主目录、不得读写其他工具目录、不得读 `vault/`；
+  持久化只能用 `ctx.storage`，每个工具独占目录。
+  kv 单值 64 KB / 总量 1 MB；单文件 10 MB / 总量 100 MB。
+- 工具联网必须走 `ctx.http`：域名白名单、HTTPS（本机 HTTP 例外）、
+  不跟随重定向、不带宿主 Cookie、响应上限 2 MB；请求与响应都做敏感数据
+  扫描，命中即抛 `SensitivePayload`；每次请求写审计日志。
+- 定时任务用 `ctx.jobs.daily/every/cron`；`every` 最小 60 秒，单次超时
+  60–300 秒，同工具串行，失败按 60×2^(n-1) 秒退避（上限 1800），
+  连续 5 次故障工具停用，可用 `POST /api/tools/<id>/enable` 重启。
+- UI 使用 Schema，不返回 HTML。页面渲染与动作异常只让本次请求失败
+  （422 `tool_error`），宿主继续运行；页面/动作不存在返回 404 `not_found`。
+- `ui = ["page"]` 才能 `register_page`；按钮与表单回调自动注册为动作，
+  路由为 `POST /api/tools/<id>/action/<name>`，返回 `{"reload": True}`
+  表示让前端重新取页面。
+
+### 6.4 契约与文档
+
+- `api = 1` 的清单字段、能力方法、UI 块以 `Docs/Guides/编写工具.md` 为准；
+  发布流程见 `Docs/Guides/发布工具.md`。文档与实现不一致按 bug 处理。
+- 工具目录内不放真实凭据、真实抓包与运行数据；测试用合成数据与假 Context。
 
 ## 7. 编码规范
 
@@ -148,7 +209,17 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - 依赖方向、数据分级、权限边界必须有静态或单元测试守护。
 - 改动 `Shell` 或前端至少完成一次手动验证，并在 PR 中写明验证步骤。
 - 工具模板自带 smoke test；示例工具必须能在 CI 中加载。
-- 迁移完成前，`Tests/` 下的旧用例作为行为参考，不要求全量运行；与新设计冲突的旧断言随迁移删除或改写。
+- 全量测试（Windows，仓库根目录）：
+
+```powershell
+python -m unittest discover -s Tests -t . -p "*Test.py"
+```
+
+  文件名统一为 `*Test.py`，默认 `test*.py` 模式发现不到。
+- 契约由测试冻结，改 SDK 前先看这些用例：`Tests/Runtime/ContractTest.py`
+  （20 业务方法 / 13 UI 方法 / 内置工具清单）、`Tests/Runtime/BuiltinToolsTest.py`
+  （禁止导入宿主模块与网络库）、`Tests/Shell/ToolsRouteTest.py`（页面与动作路由状态码）。
+- 模板自身的测试：`cd pzhutools-tool-template; python -m unittest discover -s tests -v`。
 
 ## 9. 文档
 

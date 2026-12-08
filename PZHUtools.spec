@@ -7,7 +7,7 @@ a = Analysis(
     [str(ROOT / "App" / "Main.py")],
     pathex=[str(ROOT / "App")],
     binaries=[],
-    datas=[],
+    datas=[(str(ROOT / "App" / "BuiltinTools"), "BuiltinTools")],
     hiddenimports=[
         "Kernel.Clock",
         "Adapters.chaoxing.Src.Boot.ChaoxingBoot",

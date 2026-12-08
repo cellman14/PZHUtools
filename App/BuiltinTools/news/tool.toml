@@ -1,0 +1,11 @@
+[tool]
+id = "pzhutools/news"
+name = "校园公告"
+version = "1.0.0"
+api = 1
+summary = "公告频道筛选与手动刷新"
+author = "PZHUtools"
+
+[requires]
+data = ["news"]
+ui = ["page"]

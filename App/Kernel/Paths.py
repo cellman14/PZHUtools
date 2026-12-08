@@ -15,10 +15,13 @@ frozen（PyInstaller）下环境变量不参与，数据与插件目录跟随可
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
 _APP_DIR = Path(__file__).resolve().parents[1]  # App/Kernel/Paths.py → App
+
+_TOOL_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")
 
 
 def is_frozen() -> bool:
@@ -131,6 +134,17 @@ def plugin_storage(key: str) -> Path:
     if override is not None:
         return safe_join(override, "plugins", key)
     return safe_join(app_root(), "Plugin", key, "storage")
+
+
+def tool_storage(tool_id: str) -> Path:
+    """工具独占可写目录 ``data/storage/<作者>/<工具名>/``。
+
+    ``tool_id`` 必须是清单里的 ``作者/工具名``；其它写法直接拒绝，不返回兜底目录。
+    目录只创建到工具根，``kv.json`` 与 ``files/`` 由 Storage 能力按需创建。
+    """
+    if not isinstance(tool_id, str) or not _TOOL_ID_PATTERN.match(tool_id):
+        raise ValueError(f"非法工具 ID：{tool_id!r}")
+    return safe_join(data_dir(), "storage", *tool_id.split("/"))
 
 
 def web_static_dir() -> Path:

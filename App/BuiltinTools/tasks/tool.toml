@@ -1,0 +1,11 @@
+[tool]
+id = "pzhutools/tasks"
+name = "待办"
+version = "1.0.0"
+api = 1
+summary = "待办列表、状态与截止倒计时"
+author = "PZHUtools"
+
+[requires]
+data = ["todo"]
+ui = ["page"]

@@ -64,9 +64,10 @@ class ToolsApiTest(ShellTestBase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.body(response)["error"]["code"], "tool_error")
 
-    def test_page_returns_not_found(self):
+    def test_unknown_tool_returns_tool_error(self):
         response = self.client.get("/api/tools/cellman14%2Ftodo/page/main")
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.body(response)["error"]["code"], "tool_error")
 
     def test_list_tools_is_envelope(self):
         body = self.body(self.client.get("/api/tools"))

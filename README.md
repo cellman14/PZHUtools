@@ -9,7 +9,7 @@
 ![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
 
-**状态：设计定稿，迁移进行中（P0.1 目录重排、P0.3 SQLite、P0.4 能力骨架、P0.5 工具运行时、P0.6 Shell、P0.7 测试已完成，P1 及以后未开始）。** 本 README 描述目标形态；当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime`），业务实现仍是迁移前的形态，迁移计划见 [路线图](Docs/Design/路线图.md)。
+**状态：P1 工具 SDK 已完成（清单、Context 与权限、七个能力、四个内置工具、开发模式、模板与文档），P2 未开始。** 当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime` / `Shell` / `BuiltinTools`），迁移计划见 [路线图](Docs/Design/路线图.md)。
 
 ---
 
@@ -112,10 +112,10 @@ def render(ctx):
     ])
 ```
 
-调试：
+调试（仓库根目录；安装包内为 `pzhutools dev .\my-tool`）：
 
 ```powershell
-pzhutools dev .\my-tool
+python App\Shell\Cli.py dev .\my-tool
 ```
 
 完整教程见 [编写工具](Docs/Guides/编写工具.md)，发布流程见 [发布工具](Docs/Guides/发布工具.md)。
@@ -184,7 +184,7 @@ Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门�
 
 | 阶段 | 目标 | 状态 |
 |---|---|---|
-| P0 内核重排 | 分层落地，SQLite 替换 JSON 分片，功能等价 | 未开始 |
+| P0 内核重排 | 分层落地，SQLite 替换 JSON 分片，功能等价 | 已完成 |
 | P1 工具 SDK | 清单、Context、七个能力、四个内置工具迁移 | 未开始 |
 | P2 分发 | 安装器、registry、模板仓库、示例 | 未开始 |
 | P3 协作 | 文档站、AI 指南、十个示例、社区流程 | 未开始 |

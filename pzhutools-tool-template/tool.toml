@@ -1,0 +1,11 @@
+[tool]
+id = "yourname/my-tool"
+name = "我的工具"
+version = "0.1.0"
+api = 1
+summary = "一句话说明这个工具做什么"
+author = "你的名字"
+
+[requires]
+data = ["todo"]
+ui = ["page"]
