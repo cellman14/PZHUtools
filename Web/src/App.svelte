@@ -2,15 +2,17 @@
   import { onMount } from 'svelte';
   import Sprite from './components/Sprite.svelte';
   import Icon from './components/Icon.svelte';
+  import brandLogo from './assets/pzhutools.svg';
   import Today from './pages/Today.svelte';
   import SchedulePage from './pages/Schedule.svelte';
   import TasksPage from './pages/Tasks.svelte';
   import MessagesPage from './pages/Messages.svelte';
   import ToolsPage from './pages/Tools.svelte';
+  import StudyPage from './pages/Study.svelte';
   import SettingsPage from './pages/Settings.svelte';
   import {
     api, messageOf,
-    type Course, type Message, type News, type Schedule, type Status, type Todo, type ToolRecord,
+    type Course, type Message, type News, type RefreshResult, type Schedule, type Status, type Todo, type ToolRecord,
   } from './lib/api';
   import {
     demoStatus, demoTodos, demoMessages, demoNews, demoCourses, demoSchedule, demoTools,
@@ -20,10 +22,10 @@
   import { readMap, writeMap } from './lib/store';
 
   const PAGES: Record<string, string> = {
-    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', tools: '工具箱', settings: '设置',
+    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', tools: '工具箱', study: '学习统计', settings: '设置',
   };
   const PAGE_ICONS: Record<string, string> = {
-    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', tools: 'tools', settings: 'settings',
+    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', tools: 'tools', study: 'chart', settings: 'settings',
   };
   const demo = new URLSearchParams(location.search).has('demo');
 
@@ -33,6 +35,14 @@
       return value === 'light' || value === 'dark' ? value : 'system';
     } catch (error) {
       return 'system';
+    }
+  }
+
+  function savedCollapsed(): boolean {
+    try {
+      return localStorage.getItem('pz.sidebar') === 'collapsed';
+    } catch (error) {
+      return false;
     }
   }
 
@@ -58,6 +68,7 @@
   let paletteQuery = '';
   let paletteIndex = 0;
   let drawerOpen = false;
+  let collapsed = savedCollapsed();
   let toastId = 0;
 
   $: messagesView = messages.map((m) => (m.unread && read[m.id] ? { ...m, unread: false } : m));
@@ -102,6 +113,11 @@
     if (!THEME_PACKS[id]) return;
     pack = id;
     notify(`已应用主题 · ${THEME_PACKS[id].name}`);
+  }
+
+  function toggleSidebar(): void {
+    collapsed = !collapsed;
+    try { localStorage.setItem('pz.sidebar', collapsed ? 'collapsed' : 'expanded'); } catch (error) { /* 隐私模式下忽略 */ }
   }
 
   function notify(text: string, undo?: () => void): void {
@@ -253,6 +269,34 @@
     }
   }
 
+  async function kickRefresh(targets: string[], force: boolean): Promise<RefreshResult> {
+    if (demo) {
+      await load();
+      return { started: true, targets };
+    }
+    const result = await api.refreshData(targets, force);
+    if (result.started) {
+      window.setTimeout(() => void load(), 2000);
+    }
+    return result;
+  }
+
+  async function refreshToday(): Promise<string> {
+    const result = await kickRefresh(['todos', 'messages', 'schedule', 'news'], true);
+    return result.started ? '已开始后台刷新，完成后自动更新' : (result.reason ?? '刚刚刷新过，稍后再试');
+  }
+
+  async function refreshTodos(): Promise<string> {
+    const result = await kickRefresh(['todos'], true);
+    return result.started ? '已开始后台刷新，完成后自动更新' : (result.reason ?? '刚刚刷新过，稍后再试');
+  }
+
+  async function refreshSchedule(force: boolean): Promise<string> {
+    const result = await kickRefresh(['schedule', 'courses'], force);
+    if (!result.started) return result.reason ?? '刚刚刷新过，稍后再试';
+    return '已开始后台刷新课表';
+  }
+
   onMount(() => {
     const hash = location.hash.slice(1);
     if (PAGES[hash]) go(hash);
@@ -270,6 +314,10 @@
   });
 </script>
 
+<svelte:head>
+  <link rel="icon" type="image/svg+xml" href={brandLogo} />
+</svelte:head>
+
 <Sprite />
 <a class="skip" href="#view">跳到主要内容</a>
 
@@ -277,12 +325,17 @@
   <div class="scrim" on:click={() => (drawerOpen = false)} role="presentation"></div>
 {/if}
 
-<div class="app">
+<div class="app" class:nav-collapsed={collapsed}>
   <aside class="sidebar" class:is-open={drawerOpen}>
-    <a class="brand" href="#today" on:click|preventDefault={() => go('today')}>
-      <span class="brand-mark"><Icon name="mountain" /></span>
-      <span class="brand-text"><strong>攀大工具箱</strong><em>PZHUTOOLS</em></span>
-    </a>
+    <div class="side-head">
+      <a class="brand" href="#today" on:click|preventDefault={() => go('today')}>
+        <span class="brand-mark"><img src={brandLogo} alt="" /></span>
+        <span class="brand-text"><strong>攀大工具箱</strong><em>PZHUTOOLS</em></span>
+      </a>
+      <button class="icon-btn sm side-toggle" aria-label="折叠侧边栏" title="折叠侧边栏" aria-expanded={!collapsed} on:click={toggleSidebar}>
+        <Icon name="panel" />
+      </button>
+    </div>
     <nav class="nav" aria-label="主导航">
       <p class="nav-label">学习</p>
       <button class="nav-item" aria-current={page === 'today' ? 'page' : undefined} on:click={() => go('today')}>
@@ -296,6 +349,9 @@
       </button>
       <button class="nav-item" aria-current={page === 'messages' ? 'page' : undefined} on:click={() => go('messages')}>
         <Icon name="inbox" />消息{#if unreadCount}<span class="nav-badge">{unreadCount}</span>{/if}
+      </button>
+      <button class="nav-item" aria-current={page === 'study' ? 'page' : undefined} on:click={() => go('study')}>
+        <Icon name="chart" />学习统计
       </button>
       <p class="nav-label">平台</p>
       <button class="nav-item" aria-current={page === 'tools' ? 'page' : undefined} on:click={() => go('tools')}>
@@ -315,6 +371,19 @@
 
   <div class="main">
     <header class="topbar">
+      <div class="mini-head">
+        <button class="brand-mark mini-mark" aria-label="回到今日" title="回到今日" on:click={() => go('today')}>
+          <img src={brandLogo} alt="" />
+        </button>
+        <div class="side-pill">
+          <button class="icon-btn sm" aria-label="展开侧边栏" title="展开侧边栏" aria-expanded={!collapsed} on:click={toggleSidebar}>
+            <Icon name="panel" small />
+          </button>
+          <button class="icon-btn sm" aria-label="搜索" title="搜索" on:click={openPalette}>
+            <Icon name="search" small />
+          </button>
+        </div>
+      </div>
       <button class="icon-btn menu-btn" aria-label="打开导航" aria-expanded={drawerOpen} on:click={() => (drawerOpen = true)}>
         <Icon name="menu" />
       </button>
@@ -336,17 +405,20 @@
       {#if error}<div class="note-card" style="margin-bottom:16px">{error}</div>{/if}
       {#if page === 'today'}
         <Today
-          {todos} messages={messagesView} {news} {schedule} {status} {done} {lastSync}
-          onGo={go} onToggle={toggleTodo} onNotify={notify} onRefresh={load}
+          {todos} messages={messagesView} {news} {schedule} {status} {done} {lastSync} {tools}
+          demoMode={demo}
+          onGo={go} onToggle={toggleTodo} onNotify={notify} onRefresh={refreshToday}
         />
       {:else if page === 'schedule'}
-        <SchedulePage {schedule} {courses} onNotify={notify} />
+        <SchedulePage {schedule} {courses} onNotify={notify} onRefresh={refreshSchedule} />
       {:else if page === 'tasks'}
-        <TasksPage {todos} {done} onToggle={toggleTodo} onNotify={notify} {lastSync} onRefresh={load} />
+        <TasksPage {todos} {done} onToggle={toggleTodo} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
       {:else if page === 'messages'}
         <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} onNotify={notify} />
       {:else if page === 'tools'}
         <ToolsPage {tools} {status} onNotify={notify} onReload={refreshTools} />
+      {:else if page === 'study'}
+        <StudyPage {demo} onNotify={notify} />
       {:else if page === 'settings'}
         <SettingsPage {mode} {pack} {status} onMode={setMode} onPack={setPack} onNotify={notify} onRefresh={load} />
       {/if}

@@ -114,6 +114,8 @@ def _run_server() -> int:
     from Capabilities.Accounts.storage.Vault import Vault
     from Capabilities.Assembly import build_capabilities
     from Capabilities.Data import DataSources
+    from Capabilities.Data.RefreshWorker import RefreshWorker
+    from Capabilities.Data.StudyWorker import StudyWorker
     from Kernel import Config, Paths
     from Kernel.Log import configure, get_logger
     from Runtime.Toolbox import build_toolbox
@@ -131,7 +133,7 @@ def _run_server() -> int:
 
     vault = Vault()
     accounts = AccountManager(vault)
-    data = DataSources(vault)
+    data = DataSources(vault, accounts=accounts)
     # 能力层与旧插件并存：插件仍用 ctx 上的 Manager/DataSources，能力层给
     # P0.6 的路由表用。两者共享同一个 vault，登录状态只有一份。
     capabilities = build_capabilities(accounts, data, vault=vault)
@@ -144,9 +146,20 @@ def _run_server() -> int:
     toolbox.runtime.load_all()
     toolbox.scheduler.start()
     tools = toolbox.runtime
-    app = create_app(accounts, data, capabilities=capabilities, tools=tools, vault=vault)
+    study_worker = StudyWorker(capabilities.data)
+    refresh_worker = RefreshWorker(
+        data,
+        store=capabilities.refresh_store,
+        snapshot=capabilities.snapshot,
+    )
+    app = create_app(
+        accounts, data, capabilities=capabilities, tools=tools, vault=vault,
+        study_worker=study_worker, refresh_worker=refresh_worker,
+    )
     manager = get_manager(app)
     manager.start_all()  # 后台线程在 app.run 前显式启动
+    study_worker.start()
+    refresh_worker.start()
     log.info("server_started", host=Config.HOST, port=Config.PORT, frozen=Paths.is_frozen())
     print(f"打开浏览器访问 http://{Config.HOST}:{Config.PORT}")
     if Paths.is_frozen() or os.environ.get("PZHUTOOLS_OPEN_BROWSER") == "1":
@@ -155,6 +168,8 @@ def _run_server() -> int:
         app.run(host=Config.HOST, port=Config.PORT, debug=False, threaded=True)
     finally:
         manager.stop_all()
+        study_worker.stop(wait=False)
+        refresh_worker.stop(wait=False)
         toolbox.scheduler.stop(wait=False)
         tools.teardown_all()
         accounts.close()

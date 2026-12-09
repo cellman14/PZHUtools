@@ -74,5 +74,13 @@ class AcademicProvider(AccountProvider):
             "message": "教务登录成功，Cookie 已保存，可以同步课表了。",
         }
 
+    def refresh(self) -> dict:
+        """用本机已保存的账密续期教务会话并覆盖 Cookie。
+
+        没有保存账密或上游要求验证码时抛 ``ConfigError``，账密被拒抛
+        ``AuthRequired``，网络与写盘失败抛 ``UpstreamError``。
+        """
+        return self.start("http")
+
     def logout(self) -> None:
         self.vault.delete(_COOKIES)

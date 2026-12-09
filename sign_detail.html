@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>学生签到详情</title>
+    <script type="text/javascript" src="/widget/service-domain/serviceDomainScript?DB_STRATEGY=RANDOM"></script>
+    <link rel="icon" href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/images/favicon.ico" type="image/x-icon"/>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/iconmoon/style.css?v=1796740849379" type="text/css" rel="stylesheet" />
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/style/common.css?v=1796740849379" type="text/css" rel="stylesheet" />
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/style/pop.css?v=1796740849379" type="text/css" rel="stylesheet" />
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/style/style.css?v=1796740849379" type="text/css" rel="stylesheet" />
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/style/sign/sSignInDetail.css?v=1796740849379" type="text/css" rel="stylesheet" />
+    <link href="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/style/sign/signIn.css?v=1796740849379" type="text/css" rel="stylesheet" />
+
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/jquery.min.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/yunpan/popPage/jquery.cookie.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/jquery.nicescroll.min.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/common/pop.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/common/common.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/sign/util.js?v=1796740849379"></script>
+    <script src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/vue.js"></script>
+    <!-- js文件里的国际化需要的配置文件-->
+    <script src="https://mobilelearn-static.chaoxing.com/mobilelearn/js/widget/jquery.i18n.properties.js?v=1796740849379" type="text/javascript"></script>
+    <script src="https://mobilelearn-static.chaoxing.com/mobilelearn/js/widget/readproperties.js?v=1796740849379" type="text/javascript"></script>
+    <!-- 页面国际化配置文件-->
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/language/vue-i18n.js?v=1796740849379"></script>
+    <script type="text/javascript" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/js/language/classroom-i18n-config.js?v=1796740849379"></script>
+    <script type="text/javascript">loadProperties();//js里的国际化需要读取旧泛雅的preoperties文件</script>
+
+</head>
+<body>
+<style>
+    .avg-attendance-label { display: inline-flex; align-items: center; gap: 4px; }
+    .attendance-tip-wrap { position: relative; display: inline-flex; align-items: center; cursor: default; }
+    .attendance-tip-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; background: #3A8BFF; color: #fff; font-size: 10px; font-style: normal; cursor: default; }
+    .attendance-tip-content { display: none; position: absolute; z-index: 20; top: 22px; left: 50%; transform: translateX(-50%); width: 260px; padding: 10px 12px; border-radius: 4px; background: #3D4352; color: #fff; line-height: 20px; text-align: left; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    .attendance-tip-wrap:hover .attendance-tip-content, .attendance-tip-wrap:focus .attendance-tip-content { display: block; }
+</style>
+<div id="container" class="container">
+    <div class="subNav">
+        <a href="javascript:" v-if="!hideBack" v-on:click="goBack()" class="subBack  fl"><i class="BackIcon"></i>{{$t('language.back')}}</a><!--返回-->
+        <!--<div class="sub-button fr">
+            <a href="#">保存</a><a href="#">预览</a><a href="#" class="completeBtn">完成</a>
+        </div>-->
+        {{$t('language.stuSignDetail')}}<!--学生签到详情-->
+    </div>
+    <div class="main">
+        <!--第一块 start-->
+        <div class="white-block top">
+            <div class="stu-info">
+                <div class="portraits">
+                    <img v-bind:src="photoDomainWithProtocol+'/p/'+ puid +'_80'" alt="">
+                </div>
+                <div class="middle">
+                    <p class="fs18 colorDeep fone-wei">{{userInfo.realName?userInfo.realName:""}}</p>
+                    <p class="colorShallow fs14 split-line-span">
+                        <span v-if="userInfo.aliasname" >{{userInfo.aliasname}}</span>
+                        <span>{{classInfo.className}}</span>
+                    </p>
+                </div>
+                <div>
+                    <p class="margint10"><strong class="rate">{{userStatInfo.signPer}}%</strong></p>
+                    <p class="fs14 colorShallow avg-attendance-label">{{$t('language.attendRate')}}<span class="attendance-tip-wrap" tabindex="0"><i class="attendance-tip-icon">i</i><span class="attendance-tip-content">{{$t('language.signRateDiscountTip')}}</span></span></p><!--签到率-->
+                </div>
+            </div>
+            <ul class="fs12 colorIn sign-in-count">
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.attendanceCount}}</strong>
+                    <p>{{$t('language.checkInTimes')}}</p><!--出勤(次)-->
+                </li>
+                <li class="absence">
+                    <strong class="sign-in-num">{{userStatInfo.absenceCount}}</strong>
+                    <p>{{$t('language.absenceTimes')}}</p><!--缺勤(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.overdueCount}}</strong>
+                    <p>{{$t('language.expiredTimes')}}</p><!--已过期(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.earlyCount}}</strong>
+                    <p>{{$t('language.leaveEarlyTimes')}}</p><!--早退(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.lateCount}}</strong>
+                    <p>{{$t('language.lateTimes')}}</p><!--迟到(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.sickCount}}</strong>
+                    <p>{{$t('language.sickLeaveTimes')}}</p><!--病假(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.personnalCount}}</strong>
+                    <p>{{$t('language.personLeaveTimes')}}</p><!--事假(次)-->
+                </li>
+                <li>
+                    <strong class="sign-in-num">{{userStatInfo.publicCount}}</strong>
+                    <p>{{$t('language.publicLeaveTimes')}}</p><!--公假(次)-->
+                </li>
+            </ul>
+        </div>
+        <!--第一块 end-->
+
+        <!--签到记录 start-->
+        <div class="white-block sign-record">
+            <h2 class="colorDeep fs16 fone-wei">{{$t('language.SignRecord')}}</h2><!--签到记录-->
+            <!--空状态的情况-->
+            <div v-show="activeCount==0" class="empty-box">
+                <p class="fs12 colorShallow">{{$t('language.noData2')}}</p><!--暂无记录-->
+            </div>
+            <!--出勤列表-->
+            <div class="timeList1">
+                <ul class="records">
+                    <li v-for="vo in activeList">
+                        <div class="time color646873 fs14">
+                            {{getDisplayTime(parseDate(vo.starttime))}}
+                        </div>
+                        <div class="circle1"><span class="line"></span></div>
+                        <div class="colorBackground">
+                            <div class="leftC fl">
+                                <h2>{{getActiveName(vo.name,vo.other_id)}}</h2>
+                                <p>{{$t('language.sponsor')}}<!--发起人-->：{{vo.creatorName}}</p>
+                            </div>
+                            <div v-bind:class="['rightC','fr',vo.userStatus==1||vo.userStatus==2?'':'color-red']" >{{dealSignStatus(vo.userStatus)}}</div>
+                            <div class="clear"></div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+        <!--签到记录 end-->
+    </div>
+
+    <!--修改状态弹框-->
+    <div class="maskDiv pop-edit-sta" style="display: none;">
+        <div class="popDiv wid320">
+            <div class="popHead">
+                <a class="popClose fr" onclick="closePop2('.pop-edit-sta')">
+                    <img style="display: block" src="https://mobilelearn-static.chaoxing.com/mobilelearn/xinfanya/images/popClose.png">
+                </a>
+                <p class="fl fs18 colorDeep">{{$t('language.editstatus')}}<!--修改状态--></p>
+            </div>
+            <div class="het62"></div>
+            <ul class="edit-sta-list">
+                <li id="upYiqianLi" value="2" onclick="updatestatus(this)">{{$t('language.signed')}}<!--已签--></li>
+                <li value="5" onclick="updatestatus(this)">{{$t('language.Absence')}}<!--缺勤--></li>
+                <li value="8" onclick="updatestatus(this)">{{$t('language.PersonalLeave')}}<!--事假--></li>
+                <li value="7" onclick="updatestatus(this)">{{$t('language.SickLeave')}}<!--病假--></li>
+                <li value="12" onclick="updatestatus(this)">{{$t('language.PublicLeave')}}<!--公假--></li>
+                <li value="9" onclick="updatestatus(this)">{{$t('language.Late')}}<!--迟到--></li>
+                <li value="10" onclick="updatestatus(this)">{{$t('language.LeaveEarly')}}<!--早退--></li>
+            </ul>
+        </div>
+    </div>
+
+</div>
+
+
+<script type="text/javascript">
+/*<![CDATA[*/
+    document.title=$.i18n.prop("language.stuSignDetail");//学生签到详情
+    var hideBack = getUrlParam("hideBack") || false;
+    $(function(){
+        // 设置main的最小高度
+        setMainHeight({
+            target: $(".main"),
+            height: 100
+        });
+        setSecondMinH();
+    });
+
+    // 设置最下面那一块的高度
+    function setSecondMinH() {
+        var minH=$(".main").height();
+        var otherH1=$(".main>.top").outerHeight(true);
+        $(".sign-record").css({
+            'min-height':minH-otherH1-16+'px'
+        })
+    }
+
+    function updatestatus(obj){
+        var status = $(obj).attr("value");
+        $.ajax({//修改签到状态
+            type:"get",
+            //url:""+"/v2/apis/sign/updateStatusByIds",
+            // data:{"activeId":activeId,"attendIds":attendids,"status":status},
+            url:""+"/widget/sign/pcTeaSignController/updateSignStatus2",
+            data:{"uid":puid,"activeId":upda_activeId,"name":username,"status":status,"denc":denc},
+            success:function(res){
+                closePop2('.pop-edit-sta');
+                if(res.result==1){
+                	setTimeout(function(){
+                		window.location.reload();
+                	},1000);
+                }else{
+                    $.toast({type:"failure","content":res.errorMsg});
+                }
+            }
+        });
+    }
+    var i18n = ClassroomI18n.create()
+    var puid = "";
+    var upda_activeId = "";
+    var username = "";
+    var duid = "";
+    var denc = "";
+    var vm = new Vue({
+        el: '#container',
+        i18n:i18n,
+        data: {
+            classSignPer:'',
+            activeCount:0,
+            puid:0,
+            courseId:0,
+            classId:0,
+            classInfo:"",
+            userInfo:"",
+            userStatInfo:"",
+            userList:[],
+            activeList:[],
+            photoDomainWithProtocol:"https://photo.chaoxing.com",
+            hideBack:hideBack,
+        },
+        created: function(){
+            this.courseId = this.getUrlParam("courseId");
+            this.classId = this.getUrlParam("classId");
+            this.puid = this.getUrlParam("puid") || $.cookie('_uid');//URL传了puid用URL的，没传从cookie取
+            puid = this.puid;
+            duid = this.getUrlParam("duid");
+            denc = this.getUrlParam("denc");
+            this.photoDomainWithProtocol = ServiceDomain.photoDomainWithProtocol;
+        },
+        mounted: function () {
+            this.getUserStat();
+            this.getUser();
+            this.getClassInfo();
+            this.getActiveList();
+        },
+        methods: {
+            getUrlParam: function (item) {//获取url参数
+                let query = window.location.search.substring(1);
+                let vars = query.split("&");
+                for (let i=0;i<vars.length;i++) {
+                    let pair = vars[i].split("=");
+                    if(pair[0] == item){
+                        return pair[1];
+                    }
+                }
+                return "";
+            },
+            getUserStat: function () {
+                var puid = this.getUrlParam("puid") || $.cookie('_uid');
+                var classId = this.getUrlParam("classId");
+                var courseId = this.getUrlParam("courseId");
+                $.ajax({
+                    url: ""+"/v2/apis/signStat/getUserStat2",
+                    dataType:"json",
+                    async:'false',
+                    data: {"classId":classId,"puid":puid,"courseId":courseId,"duid":duid,"denc":denc},
+                    success:function(res){
+                        if (res.result == 1) {
+                            res.data.signPer = Math.round(res.data.signPer);
+                            vm.userStatInfo = res.data;
+                        }
+                    }
+                });
+            },
+            getUser: function () {
+                var puid = this.getUrlParam("puid") || $.cookie('_uid');
+                $.ajax({
+                    url: ""+"/v2/apis/sign/getUser",
+                    dataType:"json",
+                    async:'false',
+                    data: {"puid":puid,"duid":duid,"denc":denc},
+                    success:function(res){
+                        if (res.result == 1) {
+                            vm.userInfo = res.data;
+                            username = res.data.realName;
+                        }
+                    }
+                });
+            },
+            getClassInfo: function () {
+                var classId = this.getUrlParam("classId");
+                var courseId = this.getUrlParam("courseId");
+                $.ajax({
+                    url: ""+"/v2/apis/sign/getClassInfo",
+                    dataType:"json",
+                    async:'false',
+                    data: {"courseId":courseId,"classId":classId,"duid":duid,"denc":denc},
+                    success:function(res){
+                        if (res.result == 1) {
+                            vm.classInfo = res.data;
+                        }
+                    }
+                });
+            },
+            getActiveList: function () {//获取活动列表
+                var classId = this.getUrlParam("classId");
+                var puid = this.getUrlParam("puid") || $.cookie('_uid');
+                var courseId = this.getUrlParam("courseId");
+                $.ajax({
+                    url: ""+"/v2/apis/signStat/getActiveList",
+                    dataType:"json",
+                    async:'false',
+                    data: {"classId":classId,"courseId":courseId,"puid":puid,"pageSize":9999,"denc":denc,"duid":duid},
+                    success:function(res){
+                        if (res.result == 1) {
+                            vm.activeCount = res.data.total;
+                            vm.activeList = res.data.list;
+                        }else{
+                            vm.activeCount = 0;
+                        }
+                    }
+                });
+            },
+            dealSignStatus: function (status) {
+                if(status == 0){
+                    return $.i18n.prop("language.AbsencenotParticipating")//"缺勤(未参与)";
+                }else if(status == 1){
+                    return $.i18n.prop("language.signed")//"已签";
+                }else if(status == 2){
+                    return $.i18n.prop("language.signedbyteacher")//"代签";
+                }else if(status == 4){
+                    return $.i18n.prop("language.PersonalLeave2")//"请假";
+                }else if(status == 5){
+                    return $.i18n.prop("language.Absence")//"缺勤";
+                }else if(status == 7){
+                    return $.i18n.prop("language.SickLeave")//"病假";
+                }else if(status == 8){
+                    return $.i18n.prop("language.PersonalLeave")//"事假";
+                }else if(status == 9){
+                    return $.i18n.prop("language.Late")//"迟到";
+                }else if(status == 10){
+                    return $.i18n.prop("language.LeaveEarly")//"早退";
+                }else if(status == 11){
+                    return $.i18n.prop("language.SignExpiredy")//"签到已过期";
+                }else if(status == 12){
+                    return $.i18n.prop("language.PublicLeave")//"公假";
+                }
+                if(!status){
+                    return $.i18n.prop("language.AbsencenotParticipating")//"缺勤(未参与)";
+                }
+                return "";
+            },
+            showUpdatePop: function (activeid,signStatus) {
+                console.log("activeid=="+activeid+"   signStatus="+signStatus);
+                upda_activeId = activeid;
+                if(signStatus == 1 || signStatus == 2){
+                    $("#upYiqianLi").hide();
+                }else{
+                    $("#upYiqianLi").show();
+                }
+                showPop('.pop-edit-sta');
+            },
+            getDisplayTime: function (time) {
+                return dealDisplayTime2(time,"minute");
+            },
+            goBack: function () {
+                var classId = this.getUrlParam("classId");
+                var courseId = this.getUrlParam("courseId");
+                var tabpage0 = this.getUrlParam("tabpage0");
+                var tabpage1 = this.getUrlParam("tabpage1");
+                var cpi = this.getUrlParam("cpi");
+                var summaryOrderType = this.getUrlParam("summaryOrderType");
+                if(denc){
+                    window.history.go(-1);
+                    return;
+                }
+                window.location.href = ""+"/page/sign/signStatistics?classId="+classId+"&courseId="+courseId+"&tab=1&tabpage0="+tabpage0+"&tabpage1="+tabpage1+"&summaryOrderType="+summaryOrderType+"&cpi="+cpi;
+            },
+            parseDate: function(dateStr){
+            	dateStr = dateStr.replace(/-/g,':').replace(' ',':'); // 注意，第二个replace里，是' '，中间有个空格，千万不能遗漏
+            	dateStr = dateStr.split(':');
+            	return new Date(dateStr[0],(dateStr[1]-1),dateStr[2],dateStr[3],dateStr[4],dateStr[5]);
+            },
+            getActiveName: function (name,otherId) {//获取活动名称
+                if(name){
+                    return name;
+                }else{
+                    if(otherId == 2){
+                        return $.i18n.prop("language.QRCodeCheckin"); //"二维码签到";
+                    }else if(otherId == 3){
+                        return $.i18n.prop("language.patternCheckin");//"手势签到";
+                    }else if(otherId == 4){
+                        return $.i18n.prop("language.GPSLocationCheckin");//"位置签到";
+                    }else{
+                        return $.i18n.prop("language.checkin");//"签到";
+                    }
+                }
+            }
+        }
+    });
+
+    /* ]]> */
+</script>
+</body>
+</html>

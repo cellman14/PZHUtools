@@ -8,6 +8,7 @@ from typing import Any
 
 import requests
 
+from .exams import ExamRow, parse_exam_schedule
 from .parser import (
     ExperimentalSession,
     TheoryCourse,
@@ -18,6 +19,7 @@ from .parser import (
 BASE_URL = "http://jwci.pzhu.cn"
 THEORY_SCHEDULE_PATH = "/jsxsd/xskb/xskb_list.do"
 EXPERIMENT_SCHEDULE_PATH = "/jsxsd/syjx/toXskb.do"
+EXAM_SCHEDULE_PATH = "/jsxsd/xsks/xsksap_list"
 
 
 class JwciError(RuntimeError):
@@ -126,3 +128,16 @@ class JwciClient:
             {"xnxq01id": semester, "zc": week, "xs0101id": ""},
         )
         return parse_experimental_schedule(html, semester=semester)
+
+    def fetch_exam_schedule(
+        self,
+        semester: str,
+        *,
+        exam_type: str = "",
+    ) -> list[ExamRow]:
+        """只读查询指定学期的学生考试安排；``exam_type`` 为空表示全部类别。"""
+        html = self._read(
+            EXAM_SCHEDULE_PATH,
+            {"xqlbmc": exam_type, "xnxqid": semester, "xqlb": ""},
+        )
+        return parse_exam_schedule(html, semester=semester)

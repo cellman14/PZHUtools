@@ -30,8 +30,8 @@ from Kernel.exceptions import AppError
 from Runtime.Json import json_response
 from Runtime.Loader import PluginManager
 from Shell.Http import (
-    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, MANAGER_KEY, TOOLS_KEY,
-    ApiError, fail_response, response_for_error,
+    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, MANAGER_KEY, REFRESH_WORKER_KEY,
+    STUDY_WORKER_KEY, TOOLS_KEY, ApiError, fail_response, response_for_error,
 )
 from Shell.Origin import DeviceRegistry, guard, install_cors, preflight_headers
 from Shell.Routes import register_routes
@@ -54,6 +54,8 @@ def create_app(
     tools: ToolRuntime | None = None,
     vault: Vault | None = None,
     db_path: str | Path | None = None,
+    study_worker: object | None = None,
+    refresh_worker: object | None = None,
 ) -> Flask:
     """装配宿主应用。
 
@@ -71,6 +73,10 @@ def create_app(
     app.extensions["pzhutools_data"] = data
     app.extensions[DB_PATH_KEY] = database
     app.extensions[DEVICES_KEY] = DeviceRegistry(database)
+    if study_worker is not None:
+        app.extensions[STUDY_WORKER_KEY] = study_worker
+    if refresh_worker is not None:
+        app.extensions[REFRESH_WORKER_KEY] = refresh_worker
     if tools is not None:
         app.extensions[TOOLS_KEY] = tools
 

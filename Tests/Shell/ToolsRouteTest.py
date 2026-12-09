@@ -101,14 +101,24 @@ class ToolsRouteTest(unittest.TestCase):
             self.assertEqual([page["name"] for page in items[tool_id]["pages"]], ["index"])
             self.assertTrue(items[tool_id]["pages"][0]["title"])
             self.assertEqual(items[tool_id]["api"], 1)
+        countdown = items["pzhutools/countdown"]
+        self.assertEqual(countdown["state"], "enabled")
+        self.assertEqual([page["name"] for page in countdown["pages"]], ["card", "index"])
 
     def test_every_builtin_page_renders(self):
-        for tool_id in ("pzhutools/tasks", "pzhutools/news", "pzhutools/timetable", "pzhutools/inbox"):
-            response = self.client.get(f"/api/tools/{tool_id}/page/index")
-            self.assertEqual(response.status_code, 200, tool_id)
+        for tool_id, page_name in (
+            ("pzhutools/tasks", "index"),
+            ("pzhutools/news", "index"),
+            ("pzhutools/timetable", "index"),
+            ("pzhutools/inbox", "index"),
+            ("pzhutools/countdown", "index"),
+            ("pzhutools/countdown", "card"),
+        ):
+            response = self.client.get(f"/api/tools/{tool_id}/page/{page_name}")
+            self.assertEqual(response.status_code, 200, f"{tool_id}/{page_name}")
             body = self._body(response)
-            self.assertTrue(body["ok"], tool_id)
-            self.assertEqual(body["data"]["type"], "page", tool_id)
+            self.assertTrue(body["ok"], f"{tool_id}/{page_name}")
+            self.assertEqual(body["data"]["type"], "page", f"{tool_id}/{page_name}")
 
     def test_action_roundtrip(self):
         schema = self._body(self.client.get("/api/tools/pzhutools/tasks/page/index"))["data"]

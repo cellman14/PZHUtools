@@ -1,5 +1,7 @@
 /** 演示数据（合成，不含真实账号与真实抓包内容），仅 ?demo=1 时使用。 */
-import type { Course, Message, News, Schedule, Status, Todo, ToolRecord } from './api';
+import type {
+  Course, Message, News, Schedule, SchemaPage, Status, StudyDetail, StudyOverview, Todo, ToolRecord,
+} from './api';
 import { addDays, dateKey, pad2 } from './format';
 
 function at(offsetDays: number, hour: number, minute: number): string {
@@ -14,8 +16,26 @@ export const demoStatus: Status = {
     { id: 'jwci', label: '教务系统', auth: 'cookies' },
     { id: 'zx', label: '企业微信/智行', auth: 'token' },
   ],
-  tools: 4,
+  tools: 5,
   migration: { schema_version: 1, legacy_import_at: '2026-12-07T02:00:00+08:00' },
+};
+
+const examDate = addDays(new Date(), 3);
+
+export const demoCountdownCard: SchemaPage = {
+  type: 'page',
+  blocks: [
+    {
+      type: 'list',
+      items: [{
+        title: '高等数学（A）',
+        subtitle: `${examDate.getMonth() + 1} 月 ${examDate.getDate()} 日 · 09:00-11:00 · 明理楼 A302 · 12 号座`,
+        meta: '1/3 场 · 点击选择',
+        level: 'L1',
+      }],
+    },
+    { type: 'countdown', target: at(3, 9, 0), label: '距离考试' },
+  ],
 };
 
 export const demoTodos: Todo[] = [
@@ -123,4 +143,49 @@ export const demoTools: ToolRecord[] = [
     capabilities: { data: ['news'], ui: ['page'] },
     pages: [{ name: 'index', title: '校园公告' }],
   },
+  {
+    id: 'pzhutools/countdown', name: '考试倒计时', version: '1.0.0', api: 1, state: 'enabled',
+    summary: '最近一场考试倒计时与全部待考安排',
+    capabilities: { data: ['exam', 'schedule'], ui: ['page', 'card'] },
+    pages: [{ name: 'index', title: '考试倒计时' }, { name: 'card', title: '考试倒计时' }],
+  },
 ];
+
+const demoSummary = {
+  course_id: '254655578',
+  class_id: '152971240',
+  name: 'JAVA WEB应用开发实训',
+  task_total: 86,
+  task_done: 52,
+  task_percent: 60,
+  task_rank: 35,
+  class_size: 43,
+  sign_total: 2,
+  sign_attended: 2,
+  sign_absent: 0,
+  sign_percent: 100,
+  work_total: 14,
+  work_done: 13,
+  work_score: 93.8,
+  scanned_at: '2026-12-09T06:00:00+08:00',
+  level: 'L1' as const,
+};
+
+export const demoStudyOverview: StudyOverview = {
+  scanned_at: demoSummary.scanned_at,
+  items: [demoSummary],
+  level: 'L1',
+};
+
+export const demoStudyDetail: StudyDetail = {
+  summary: demoSummary,
+  sign_records: [
+    { active_id: '1', name: '二维码签到', teacher: '张会', started_at: at(-14, 10, 15), status: '已签', level: 'L1' },
+    { active_id: '2', name: '二维码签到', teacher: '张会', started_at: at(-7, 10, 12), status: '已签', level: 'L1' },
+  ],
+  task_points: [
+    { chapter: 'maven', label: '1.1', name: 'Maven安装.mp4', kind: '视频', status: '未完成', duration: '5.6分钟', watched: '0.0分钟', complete_time: '', level: 'L1' },
+    { chapter: 'maven', label: '1.2', name: 'jdk的安装.mp4', kind: '视频', status: '已完成', duration: '4.0分钟', watched: '4.0分钟', complete_time: '2026-12-01 20:14', level: 'L1' },
+  ],
+  level: 'L1',
+};

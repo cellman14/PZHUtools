@@ -1,0 +1,11 @@
+[tool]
+id = "pzhutools/links"
+name = "校内导航"
+version = "1.0.0"
+api = 1
+summary = "校内常用入口导航，支持自定义、置顶与隐藏"
+author = "PZHUtools"
+
+[requires]
+storage = ["kv"]
+ui = ["page"]

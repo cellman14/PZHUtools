@@ -18,6 +18,7 @@ from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
 from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
 from Capabilities.Data.academic import AcademicSource  # noqa: E402
 from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
+    ExamRow,
     ExperimentalSession,
     JwciAuthError,
     JwciParseError,
@@ -49,6 +50,20 @@ class FakeClient:
             )
         ]
 
+    def fetch_exam_schedule(self, semester):
+        return [
+            ExamRow(
+                identifier="12",
+                course="高等数学期末",
+                date="2026-12-23",
+                start="15:00",
+                end="17:00",
+                room="2-114",
+                seat="23",
+                semester=semester,
+            )
+        ]
+
     def fetch_experimental_schedule(self, semester):
         return [
             ExperimentalSession(
@@ -77,6 +92,23 @@ class RaisingClient(FakeClient):
     def fetch_theory_schedule(self, semester):
         raise self.error
 
+    def fetch_exam_schedule(self, semester):
+        raise self.error
+
+
+class FakeAccounts:
+    """记录续期调用；``fail`` 非空时模拟账密已失效。"""
+
+    def __init__(self, fail: Exception | None = None) -> None:
+        self.calls: list[str] = []
+        self.fail = fail
+
+    def refresh(self, source: str) -> dict:
+        self.calls.append(source)
+        if self.fail is not None:
+            raise self.fail
+        return {"ok": True}
+
 
 class AcademicSourceTest(unittest.TestCase):
     def setUp(self):
@@ -91,7 +123,7 @@ class AcademicSourceTest(unittest.TestCase):
         status = self.source.status()
         self.assertEqual(status["key"], "academic")
         self.assertEqual(status["label"], "教务系统")
-        self.assertEqual(status["capabilities"], ["schedule"])
+        self.assertEqual(status["capabilities"], ["schedule", "exams"])
         self.assertFalse(status["ready"])
 
     def test_empty_semester_rejected(self):
@@ -113,6 +145,30 @@ class AcademicSourceTest(unittest.TestCase):
         self.assertEqual(schedule["experimental"][0]["week"], 3)
         self.assertEqual(schedule["experimental"][0]["time"], "15:00-16:40")
 
+    def test_exams_shape(self):
+        self._login()
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", FakeClient):
+            payload = self.source.fetch_exams(" 2025-2026-1 ")
+        self.assertEqual(payload["semester"], "2025-2026-1")
+        self.assertEqual(payload["exams"][0]["course"], "高等数学期末")
+        self.assertEqual(payload["exams"][0]["seat"], "23")
+
+    def test_exams_empty_semester_rejected(self):
+        with self.assertRaises(ConfigError):
+            self.source.fetch_exams("  ")
+
+    def test_exams_missing_cookies_raise_auth(self):
+        with self.assertRaises(AuthRequired):
+            self.source.fetch_exams("2025-2026-1")
+
+    def test_exams_error_maps_to_upstream(self):
+        self._login()
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", lambda session: RaisingClient(JwciRequestError("500"))):
+            with self.assertRaises(UpstreamError):
+                self.source.fetch_exams("2025-2026-1")
+
     def test_auth_error_maps_to_auth_required(self):
         self._login()
         with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
@@ -133,6 +189,39 @@ class AcademicSourceTest(unittest.TestCase):
                 patch(f"{MODULE}.JwciClient", lambda session: RaisingClient(JwciParseError("bad html"))):
             with self.assertRaises(UpstreamError):
                 self.source.fetch_schedule("2025-2026-1")
+
+    def test_expired_cookie_renews_once_then_retries(self):
+        self._login()
+        accounts = FakeAccounts()
+        source = AcademicSource(self.vault, accounts=accounts)
+        attempts: list[object] = []
+
+        def client_factory(session):
+            attempts.append(session)
+            if len(attempts) == 1:
+                raise JwciAuthError("cookie expired")
+            return FakeClient()
+
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", client_factory):
+            payload = source.fetch_exams("2025-2026-1")
+        self.assertEqual(accounts.calls, ["academic"])
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(payload["exams"][0]["course"], "高等数学期末")
+
+    def test_renewal_failure_keeps_auth_required(self):
+        self._login()
+        accounts = FakeAccounts(ConfigError("账密失效"))
+        source = AcademicSource(self.vault, accounts=accounts)
+
+        def client_factory(session):
+            raise JwciAuthError("cookie expired")
+
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", client_factory):
+            with self.assertRaises(AuthRequired):
+                source.fetch_exams("2025-2026-1")
+        self.assertEqual(accounts.calls, ["academic"])
 
     def test_real_client_detects_login_page(self):
         """真实 JwciClient._read 识别登录页标记 → AuthRequired。"""

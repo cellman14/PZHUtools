@@ -40,6 +40,20 @@ class Todo:
 
 
 @dataclass(frozen=True)
+class Exam:
+    """教务系统里的一场学生考试安排。"""
+
+    id: str
+    course: str
+    date: str
+    start: str
+    end: str
+    room: str
+    seat: str
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
 class Message:
     """收件箱里的一条消息。"""
 
@@ -108,6 +122,75 @@ class Term:
     level: Level = "L0"
 
 
+@dataclass(frozen=True)
+class StudySummary:
+    """一门课的学习统计摘要（学习通官方统计，次日更新）。"""
+
+    course_id: str
+    class_id: str
+    name: str
+    task_total: int
+    task_done: int
+    task_percent: float
+    task_rank: int | None
+    class_size: int | None
+    sign_total: int
+    sign_attended: int
+    sign_absent: int
+    sign_percent: float
+    work_total: int
+    work_done: int
+    work_score: float | None
+    scanned_at: str
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class StudyOverview:
+    """全部课程的学习统计摘要；``scanned_at`` 为空表示还没有快照。"""
+
+    scanned_at: str | None
+    items: list[StudySummary]
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class StudySignRecord:
+    """一次签到的记录，``status`` 已翻译成「已签 / 缺勤 / 代签 …」。"""
+
+    active_id: str
+    name: str
+    teacher: str
+    started_at: str
+    status: str
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class StudyTaskPoint:
+    """一个任务点及其完成状态。"""
+
+    chapter: str
+    label: str
+    name: str
+    kind: str
+    status: str
+    duration: str
+    watched: str
+    complete_time: str
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class StudyDetail:
+    """单门课的统计详情：摘要 + 签到记录 + 任务点。"""
+
+    summary: StudySummary
+    sign_records: list[StudySignRecord]
+    task_points: list[StudyTaskPoint]
+    level: Level = "L1"
+
+
 def to_dict(model: object) -> dict:
     """模型 → 可 JSON 序列化的字典；``level`` 一并保留，出站检查依赖它。"""
     return asdict(model)
@@ -115,11 +198,17 @@ def to_dict(model: object) -> dict:
 
 __all__ = [
     "Course",
+    "Exam",
     "Level",
     "Message",
     "News",
     "ProviderInfo",
     "Schedule",
+    "StudyDetail",
+    "StudyOverview",
+    "StudySignRecord",
+    "StudySummary",
+    "StudyTaskPoint",
     "Term",
     "Todo",
     "to_dict",

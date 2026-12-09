@@ -16,6 +16,16 @@ from Adapters.chaoxing.courses import Course, course_module_url, fetch_courses
 from Adapters.chaoxing.works import WorkItem, fetch_pending_works
 from Adapters.chaoxing.exams import ExamItem, fetch_pending_exams
 from Adapters.chaoxing.messages import MessageItem, fetch_messages, parse_message_rows
+from Adapters.chaoxing.study_stats import (
+    CourseStudy,
+    SignRecord,
+    StudyTokens,
+    TaskPoint,
+    fetch_course_study,
+    fetch_sign_records,
+    fetch_study_tokens,
+    fetch_task_points,
+)
 from Adapters.chaoxing.time_parse import (
     parse_examnotes_datetime,
     parse_remaining_to_deadline,
@@ -47,6 +57,14 @@ __all__ = [
     "MessageItem",
     "fetch_messages",
     "parse_message_rows",
+    "CourseStudy",
+    "SignRecord",
+    "StudyTokens",
+    "TaskPoint",
+    "fetch_course_study",
+    "fetch_sign_records",
+    "fetch_study_tokens",
+    "fetch_task_points",
     "parse_examnotes_datetime",
     "parse_remaining_to_deadline",
     "parse_work_deadline_text",

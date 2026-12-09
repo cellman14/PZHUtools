@@ -10,4 +10,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
   },
+  server: {
+    // 开发时前端由 Vite 提供并热更新，接口转发给本机宿主。
+    proxy: {
+      '/api': `http://127.0.0.1:${process.env.PZHUTOOLS_PORT ?? 8768}`,
+    },
+  },
 });

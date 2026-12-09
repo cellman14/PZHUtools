@@ -13,7 +13,7 @@ def _select_channel(ctx, data: dict) -> dict:
 
 
 def _refresh(ctx) -> dict:
-    return {"reload": True, "message": "已重新读取公告（宿主缓存 30 秒）"}
+    return {"reload": True, "message": "已重新读取公告（后台每 2 小时增量刷新）"}
 
 
 def _render(ctx) -> dict:

@@ -77,6 +77,60 @@ export interface Todo {
   level: 'L0' | 'L1' | 'L2';
 }
 
+export interface StudySummary {
+  course_id: string;
+  class_id: string;
+  name: string;
+  task_total: number;
+  task_done: number;
+  task_percent: number;
+  task_rank: number | null;
+  class_size: number | null;
+  sign_total: number;
+  sign_attended: number;
+  sign_absent: number;
+  sign_percent: number;
+  work_total: number;
+  work_done: number;
+  work_score: number | null;
+  scanned_at: string;
+  level: 'L1';
+}
+
+export interface StudyOverview {
+  scanned_at: string | null;
+  items: StudySummary[];
+  level: 'L1';
+}
+
+export interface StudySignRecord {
+  active_id: string;
+  name: string;
+  teacher: string;
+  started_at: string;
+  status: string;
+  level: 'L1';
+}
+
+export interface StudyTaskPoint {
+  chapter: string;
+  label: string;
+  name: string;
+  kind: string;
+  status: string;
+  duration: string;
+  watched: string;
+  complete_time: string;
+  level: 'L1';
+}
+
+export interface StudyDetail {
+  summary: StudySummary;
+  sign_records: StudySignRecord[];
+  task_points: StudyTaskPoint[];
+  level: 'L1';
+}
+
 export interface Message {
   id: string;
   title: string;
@@ -118,6 +172,7 @@ export interface ScheduleEvent {
   period: string;
   course: string;
   room: string;
+  type_name?: string;
 }
 
 export interface Schedule {
@@ -167,6 +222,7 @@ export interface SchemaListItem {
   subtitle?: string;
   meta?: string;
   url?: string;
+  action?: string;
   level?: 'L0' | 'L1';
 }
 
@@ -181,6 +237,7 @@ export interface SchemaBlock {
   blocks?: SchemaBlock[];
   label?: string;
   value?: string;
+  target?: string;
   fields?: SchemaField[];
   submit_label?: string;
   action?: string;
@@ -196,6 +253,13 @@ export interface SchemaPage extends SchemaBlock {
 
 export interface ToolActionResult {
   result?: { reload?: boolean; message?: string } | null;
+}
+
+export interface RefreshResult {
+  started: boolean;
+  targets: string[];
+  reason?: string | null;
+  cooling?: string[];
 }
 
 export class ApiFailure extends Error {
@@ -214,11 +278,11 @@ export function messageOf(err: unknown): string {
 
 const TIMEOUT_MS = 15_000;
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     response = await fetch(path, {
@@ -280,6 +344,12 @@ export const api = {
   schedule: (): Promise<Schedule> => get<Schedule>('/api/data/schedule'),
   courses: (): Promise<Course[]> => get<Course[]>('/api/data/courses'),
   news: (): Promise<News[]> => get<News[]>('/api/data/news'),
+  studyOverview: (): Promise<StudyOverview> => get<StudyOverview>('/api/data/study/overview'),
+  studyDetail: (courseId: string): Promise<StudyDetail> =>
+    request<StudyDetail>(`/api/data/study/${encodeURIComponent(courseId)}`, {}, 60_000),
+  studyRefresh: (): Promise<{ started: boolean }> => post<{ started: boolean }>('/api/data/study/refresh'),
+  refreshData: (targets: string[] | null = null, force = false): Promise<RefreshResult> =>
+    post<RefreshResult>('/api/data/refresh', targets ? { targets, force } : { force }),
   tools: (): Promise<ToolRecord[]> => get<ToolList>('/api/tools').then((body) => body.items),
   toolPage: (toolId: string, page: string): Promise<SchemaPage> =>
     get<SchemaPage>(`/api/tools/${toolId.split('/').map(encodeURIComponent).join('/')}/page/${encodeURIComponent(page)}`),

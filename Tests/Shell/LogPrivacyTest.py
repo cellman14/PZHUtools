@@ -10,6 +10,7 @@ from Tests.Shell.support import ShellTestBase
 
 from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Data import LegacyImport
+from Capabilities.Data.RefreshStore import RefreshStore
 from Kernel import Log, Sqlite
 
 SECRET = "synthetic-cookie-value"
@@ -19,51 +20,44 @@ L1_BODY = "L1-SENTINEL-BODY-" + ("x" * 300)
 L1_BODY_PREFIX = "L1-SENTINEL-BODY-"
 
 
-class FakeXuexitong:
-    """返回带 L1 标记的合成待办与消息。"""
-
-    def ready(self) -> bool:
-        return True
-
-    def pending_works(self, *, include_done: bool = False) -> list[dict]:
-        return [
-            {
-                "title": L1_TITLE,
-                "status": "未提交",
-                "course": "数据结构",
-                "url": "https://example.test/work/1",
-                "taskref_id": "w1",
-                "deadline": "2026-12-10T23:59:00+08:00",
-            }
-        ]
-
-    def pending_exams(self, *, include_done: bool = False) -> list[dict]:
-        return []
-
-    def messages(self, *, limit: int = 50) -> list[dict]:
-        return [
-            {
-                "message_id": "m1",
-                "title": "合成通知",
-                "sender": "教务处",
-                "sent_at": "2026-12-05 09:00",
-                "unread": True,
-                "content": L1_BODY,
-                "url": "https://example.test/m/1",
-            }
-        ][:limit]
-
-    def courses(self) -> list:
-        return []
-
-
 class LogPrivacyTest(ShellTestBase):
     def setUp(self) -> None:
         super().setUp()
         self.stream = io.StringIO()
         self.addCleanup(self._restore)
         Log.configure(level="debug", fmt="kv", stream=self.stream)
-        self.sources.xuexitong = FakeXuexitong()
+        store = RefreshStore(self.db)
+        store.save_snapshot(
+            "todos:open",
+            {
+                "works": [
+                    {
+                        "title": L1_TITLE,
+                        "status": "未提交",
+                        "course": "数据结构",
+                        "url": "https://example.test/work/1",
+                        "taskref_id": "w1",
+                        "deadline": "2026-12-10T23:59:00+08:00",
+                    }
+                ],
+                "exams": [],
+                "links": {},
+            },
+        )
+        store.save_snapshot(
+            "messages",
+            [
+                {
+                    "message_id": "m1",
+                    "title": "合成通知",
+                    "sender": "教务处",
+                    "sent_at": "2026-12-05 09:00",
+                    "unread": True,
+                    "content": L1_BODY,
+                    "url": "https://example.test/m/1",
+                }
+            ],
+        )
 
     def _restore(self) -> None:
         root = logging.getLogger("pzhutools")

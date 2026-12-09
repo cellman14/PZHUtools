@@ -4,32 +4,48 @@
 |---|---|---|
 | ``todos`` | chaoxing（作业 + 考试） | L1 |
 | ``messages`` | chaoxing（收件箱） | L1 |
-| ``schedule`` | zx 实时 → SQLite 课表缓存 | L1 |
+| ``schedule`` | zx（后台写入 SQLite 课表缓存） | L1 |
 | ``courses`` | chaoxing（已选课程） | L1 |
+| ``exams`` | jwci（学生考试安排） | L1 |
 | ``news`` | pzhunews 频道 + SQLite 公告归档 | L0 |
 | ``calendar`` | 暂无来源 | L0 |
 
 三条规则：
 
-- **只读。** 能力层不发登录、不改上游、不写库。
-- **未登录不抛异常。** 返回空集合；课表用 ``Schedule.reason`` 说明原因。
-  上游故障（``UpstreamError``）照常抛，让调用方知道「不是没数据，是拿不到」。
-- **同一请求 30 秒内复用缓存**（见 ``Cache.TtlCache``），只缓存成功结果。
+- **只读。** 请求路径不访问上游：待办、消息、课程、考试读 ``data_snapshot``，
+  课表读 ``schedule_cache``，公告读 ``news`` 表；刷新由 ``RefreshWorker``
+  在后台完成。唯一例外是 ``study_detail``，打开时实时拉取并回写摘要。
+- **未登录或快照缺失不抛异常。** 返回空集合；课表用 ``Schedule.reason``
+  说明原因。上游故障只影响后台刷新，不会传到工具。
+- **失败保留旧数据。** 刷新失败的退避与快照保留由 ``RefreshWorker`` 负责。
 """
 from __future__ import annotations
 
 import hashlib
 import re
-from typing import Callable
 
-from Models import Course, Message, News, Schedule, Term, Todo
+from Models import (
+    Course,
+    Exam,
+    Message,
+    News,
+    Schedule,
+    StudyDetail,
+    StudyOverview,
+    StudySignRecord,
+    StudySummary,
+    StudyTaskPoint,
+    Term,
+    Todo,
+)
 
 from Capabilities.Data import DataSources
 from Capabilities.Data.Archive import Archive
-from Capabilities.Data.Cache import TtlCache
+from Capabilities.Data.SnapshotStore import SnapshotStore
+from Capabilities.Data.StudyStore import StudyStore
 from Capabilities.Data.news import NewsSource
+from Kernel.Clock import now_iso
 from Kernel.Log import get_logger
-from Kernel.exceptions import AppError, AuthRequired
 
 _log = get_logger("capabilities.data")
 _SUMMARY_LIMIT = 120
@@ -54,6 +70,30 @@ def _row_id(prefix: str, native: object, title: str, url: object) -> str:
     if not key:
         key = hashlib.sha1(f"{title}|{url}".encode("utf-8")).hexdigest()[:12]
     return f"{prefix}:{key}"
+
+
+def _exam_from_row(row: dict, semester: str) -> Exam | None:
+    """考试原始行 → 模型；课程名或日期缺失时视为坏行。"""
+    if not isinstance(row, dict):
+        return None
+    course = str(row.get("course") or "").strip()
+    day = str(row.get("date") or "").strip()
+    if not course or not day:
+        return None
+    identifier = str(row.get("identifier") or "").strip()
+    if not identifier:
+        identifier = hashlib.sha1(
+            f"jwci|{semester}|{course}|{day}|{row.get('start') or ''}".encode("utf-8")
+        ).hexdigest()[:12]
+    return Exam(
+        id=f"jwci:{identifier}",
+        course=course,
+        date=day,
+        start=str(row.get("start") or ""),
+        end=str(row.get("end") or ""),
+        room=str(row.get("room") or ""),
+        seat=str(row.get("seat") or ""),
+    )
 
 
 def _summary(text: object) -> str:
@@ -140,6 +180,7 @@ def _zx_event(row: dict) -> dict | None:
         "period": str(row.get("period") or ""),
         "course": str(row.get("title") or ""),
         "room": str(row.get("location") or ""),
+        "type_name": str(row.get("type_name") or ""),
     }
 
 
@@ -176,109 +217,96 @@ def _matches_week(row: dict, week: int | None) -> bool:
 
 
 class Data:
-    """``ctx.data`` 的实现：六个只读方法。"""
+    """``ctx.data`` 的实现：九个只读方法。"""
 
     def __init__(
         self,
         sources: DataSources | None = None,
         archive: Archive | None = None,
         *,
-        cache: TtlCache | None = None,
+        snapshot: SnapshotStore | None = None,
+        study_store: StudyStore | None = None,
     ) -> None:
         self._sources = sources if sources is not None else DataSources()
         self._archive = archive if archive is not None else Archive()
+        self._snapshot = snapshot if snapshot is not None else SnapshotStore()
         self._news = NewsSource(self._archive)
-        self._cache = cache if cache is not None else TtlCache()
+        self._study = study_store if study_store is not None else StudyStore()
 
     # ── 待办 ──────────────────────────────────────────────────────
     def todos(self, include_done: bool = False) -> list[Todo]:
-        """未完成作业与考试，按截止时间升序；``include_done`` 含已完成。L1。"""
-        return self._cached(("todos", bool(include_done)), lambda: self._todos(include_done))
+        """未完成作业与考试，按截止时间升序；``include_done`` 含已完成。L1。
+
+        读后台快照：默认用 ``todos:open``（隐藏上游标记为已结束的考试），
+        ``include_done=True`` 用 ``todos:all`` 历史归档；历史快照缺失时退回
+        未完成快照，避免升级后的第一个 24 小时内历史视图为空。
+        """
+        return self._todos(include_done)
 
     def _todos(self, include_done: bool) -> list[Todo]:
-        source = self._sources.xuexitong
-        if not source.ready():
+        key = "todos:all" if include_done else "todos:open"
+        _, payload = self._snapshot.load(key)
+        if not isinstance(payload, dict) and include_done:
+            _, payload = self._snapshot.load("todos:open")
+        if not isinstance(payload, dict):
             return []
-        try:
-            works = source.pending_works(include_done=include_done)
-            exams = source.pending_exams(include_done=include_done)
-            links = source.course_links() if (works or exams) else {}
-        except AuthRequired:
-            return []
+        works = payload.get("works")
+        exams = payload.get("exams")
+        links = payload.get("links")
+        works = works if isinstance(works, list) else []
+        exams = exams if isinstance(exams, list) else []
+        links = links if isinstance(links, dict) else {}
         rows = [
             _todo_from_work(row, _desktop_url(links, row, "clazz_id", "work"))
             for row in works
+            if isinstance(row, dict)
         ]
         rows += [
             _todo_from_exam(row, _desktop_url(links, row, "class_id", "exam"))
             for row in exams
+            if isinstance(row, dict)
         ]
         return sorted(rows, key=_todo_order)
 
     # ── 消息 ──────────────────────────────────────────────────────
     def messages(self, since: str | None = None, limit: int = 50) -> list[Message]:
         """最近消息，新的在前；``since`` 是 ISO 时间下界。L1。"""
-        return self._cached(
-            ("messages", since or "", int(limit)),
-            lambda: self._messages(since, limit),
-        )
-
-    def _messages(self, since: str | None, limit: int) -> list[Message]:
-        source = self._sources.xuexitong
         limit = max(0, int(limit))
-        if limit == 0 or not source.ready():
+        if limit == 0:
             return []
-        try:
-            rows = source.messages(limit=limit)
-        except AuthRequired:
-            return []
+        _, payload = self._snapshot.load("messages")
+        rows = payload if isinstance(payload, list) else []
         floor = _stamp_key(since) if since else ""
         messages = []
         for row in rows:
+            if not isinstance(row, dict):
+                continue
             message = _message_from_row(row)
             if floor and message.sent_at and _stamp_key(message.sent_at) < floor:
                 continue
             messages.append(message)
-        return messages[:limit]
+            if len(messages) >= limit:
+                break
+        return messages
 
     # ── 课表 ──────────────────────────────────────────────────────
     def schedule(self, week: int | None = None) -> Schedule:
-        """课表：智行实时，失败回退最近一次 SQLite 缓存。``week`` 为空表示整学期。L1。
+        """课表：读后台写入的 SQLite 缓存；``week`` 为空表示整学期。L1。
 
-        永远不抛异常：拿不到数据时返回空课表，原因写在 ``reason``。
+        永远不抛异常：没有缓存或缓存不可读时返回空课表，原因写在 ``reason``。
         """
         target = _as_int(week)
-        return self._cached(("schedule", target), lambda: self._schedule(target))
-
-    def _schedule(self, week: int | None) -> Schedule:
-        try:
-            overview = self._sources.wecom.term_overview()
-        except AppError as exc:
-            reason = str(exc)
-        except Exception as exc:  # noqa: BLE001 - 实时链路异常不能挡缓存回退
-            _log.warning("schedule_live_failed", error_type=type(exc).__name__)
-            reason = f"智行课表读取异常：{type(exc).__name__}"
-        else:
-            return self._schedule_from_overview(overview, week)
         entry = self._archive.schedule()
-        if entry is not None:
-            return self._schedule_from_cache(entry, week, reason=reason)
-        return Schedule(None, None, [], [], reason=reason)
+        if entry is None:
+            return Schedule(None, None, [], [], reason="课表尚未刷新")
+        return self._schedule_from_cache(entry, target, reason=None)
 
-    def _schedule_from_overview(self, overview: dict, week: int | None) -> Schedule:
-        rows = overview.get("rows")
-        events = _events(rows if isinstance(rows, list) else [], week)
-        return Schedule(
-            semester=_opt_str(overview.get("semester")),
-            week1_monday=_opt_str(overview.get("week1_monday")),
-            weekly=_weekly(events),
-            daily=_daily(events),
-        )
-
-    def _schedule_from_cache(self, entry: dict, week: int | None, *, reason: str) -> Schedule:
+    def _schedule_from_cache(
+        self, entry: dict, week: int | None, *, reason: str | None
+    ) -> Schedule:
         payload = entry.get("payload")
         if not isinstance(payload, dict):
-            return Schedule(None, None, [], [], reason=reason)
+            return Schedule(None, None, [], [], reason=reason or "课表快照不可读")
         semesters = payload.get("semesters")
         if isinstance(semesters, dict) and semesters:
             payload = _latest_semester(semesters)
@@ -305,36 +333,100 @@ class Data:
     # ── 课程 ──────────────────────────────────────────────────────
     def courses(self) -> list[Course]:
         """已选课程；上游只给课程名与教师，其余字段为空。L1。"""
-        return self._cached(("courses",), self._courses)
-
-    def _courses(self) -> list[Course]:
-        source = self._sources.xuexitong
-        if not source.ready():
-            return []
-        try:
-            items = source.courses()
-        except AuthRequired:
-            return []
+        _, payload = self._snapshot.load("courses")
+        rows = payload if isinstance(payload, list) else []
         return [
             Course(
-                id=f"chaoxing:course:{course.course_id}:{course.class_id}",
-                name=str(course.name or ""),
-                teacher=_opt_str(course.teacher),
+                id=f"chaoxing:course:{row.get('course_id')}:{row.get('class_id')}",
+                name=str(row.get("name") or ""),
+                teacher=_opt_str(row.get("teacher")),
                 room=None,
                 weekday=None,
                 periods=None,
                 weeks=None,
             )
-            for course in items
+            for row in rows
+            if isinstance(row, dict)
         ]
+
+    # ── 考试安排 ──────────────────────────────────────────────────
+    def exams(self, semester: str | None = None) -> list[Exam]:
+        """教务系统的学生考试安排，按日期与开始时间升序。L1。
+
+        与 ``todos()`` 里的学习通考试、``schedule()`` 里的考务事件都是不同来源。
+        ``semester`` 留空时沿用课表学期；当前学期由后台每 24 小时刷新，
+        其他学期只读已有快照，没有快照返回空表。
+        """
+        term = str(semester or "").strip() or _opt_str(self.schedule().semester)
+        if not term:
+            return []
+        _, payload = self._snapshot.load(f"exams:{term}")
+        rows = payload.get("exams") if isinstance(payload, dict) else None
+        exams = [
+            exam for exam in (_exam_from_row(row, term) for row in rows or [])
+            if exam is not None
+        ]
+        exams.sort(key=lambda exam: (exam.date, exam.start, exam.course))
+        return exams
+
+    # ── 学习统计 ──────────────────────────────────────────────────
+    def study_overview(self) -> StudyOverview:
+        """全部课程的学习统计摘要，读每日快照；未登录返回空。L1。
+
+        官方页面标注「数据次日更新」，所以这里的结果可能滞后一天；
+        ``scanned_at`` 是本机最近一次扫描时间。
+        """
+        scanned_at, rows = self._study.load()
+        items: list[StudySummary] = []
+        for row in rows:
+            try:
+                items.append(StudySummary(**row))
+            except TypeError:
+                _log.warning("study_snapshot_bad_row", course_id=str(row.get("course_id") or ""))
+                continue
+        return StudyOverview(scanned_at=scanned_at, items=items)
+
+    def study_detail(self, course_id: str) -> StudyDetail:
+        """单门课的任务点与签到明细，实时拉取并回写摘要。L1。
+
+        ``course_id`` 是学习通课程 ID（不含 ``chaoxing:course:`` 前缀）；
+        找不到课程抛 ``ValueError``，上游故障照常抛 ``UpstreamError``。
+        """
+        cid = str(course_id or "").strip()
+        if not cid:
+            raise ValueError("course_id 不能为空")
+        row = self._sources.xuexitong.study_detail(cid)
+        raw_summary = dict(row.get("summary") or {})
+        scanned_at = now_iso()
+        raw_summary["scanned_at"] = scanned_at
+        try:
+            summary = StudySummary(**raw_summary)
+        except TypeError as exc:
+            raise ValueError("学习统计返回结构不完整") from exc
+        try:
+            self._study.upsert(raw_summary, scanned_at=scanned_at)
+        except Exception as exc:  # noqa: BLE001 - 回写失败不影响本次响应
+            _log.warning("study_snapshot_write_failed", error_type=type(exc).__name__)
+        signs = [StudySignRecord(**item) for item in row.get("sign_records") or []]
+        tasks = [StudyTaskPoint(**item) for item in row.get("task_points") or []]
+        return StudyDetail(summary=summary, sign_records=signs, task_points=tasks)
+
+    def _scan_study(self) -> int:
+        """重扫全部课程摘要、整体替换快照；返回写入条数。"""
+        rows = self._sources.xuexitong.study_summaries()
+        if not rows:
+            return 0
+        stamp = now_iso()
+        for row in rows:
+            row["scanned_at"] = stamp
+        count = self._study.replace(rows, scanned_at=stamp)
+        _log.info("study_snapshot_refreshed", courses=count, scanned_at=stamp)
+        return count
 
     # ── 公告 ──────────────────────────────────────────────────────
     def news(self, channel: str | None = None, limit: int = 50) -> list[News]:
         """公告列表，按发布时间倒序；未知频道抛 ``ValueError``。L0。"""
-        return self._cached(
-            ("news", channel or "", int(limit)),
-            lambda: self._news.items(channel=channel, limit=limit),
-        )
+        return self._news.items(channel=channel, limit=limit)
 
     # ── 校历 ──────────────────────────────────────────────────────
     def calendar(self) -> list[Term]:
@@ -345,15 +437,6 @@ class Data:
         先跑起来。
         """
         return []
-
-    # ── 缓存 ──────────────────────────────────────────────────────
-    def _cached(self, key: tuple, build: Callable[[], object]):
-        hit = self._cache.get(key)
-        if hit is not None:
-            return hit
-        value = build()
-        self._cache.set(key, value)
-        return value
 
 
 __all__ = ["Data"]

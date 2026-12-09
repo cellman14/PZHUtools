@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Countdown from './Countdown.svelte';
   import Self from './SchemaView.svelte';
   import type { SchemaBlock, SchemaField } from '../lib/api';
   import { safeUrl } from '../lib/format';
@@ -149,21 +150,37 @@
       <p class={`sch-heading sch-l${block.level ?? 1}`}>{block.text}</p>
     {:else if block.type === 'text'}
       <p class="sch-text">{block.text}</p>
+    {:else if block.type === 'countdown'}
+      <Countdown target={block.target ?? ''} label={block.label ?? ''} />
     {:else if block.type === 'list'}
     <ul class="sch-list">
       {#each block.items ?? [] as item, itemIndex (itemIndex)}
-        <li>
-          <div class="sch-li-head">
-            <b>{item.title}</b>
-            {#if item.level}<span class="chip">{item.level}</span>{/if}
-          </div>
-          {#if item.subtitle}<span class="sch-li-sub">{item.subtitle}</span>{/if}
-          {#if item.meta}<span class="sch-li-meta">{item.meta}</span>{/if}
-          {#if item.url}
-            {@const href = safeUrl(item.url)}
-            {#if href}<a class="sch-link" href={href} target="_blank" rel="noopener">查看原文 <Icon name="external" small /></a>{/if}
-          {/if}
-        </li>
+        {@const href = item.url ? safeUrl(item.url) : ''}
+        {#if item.action}
+          <li class="is-action">
+            <button class="sch-li-btn" disabled={busy} on:click={() => onAct(item.action ?? '', null)}>
+              <div class="sch-li-head">
+                <b>{item.title}</b>
+                {#if item.level}<span class="chip">{item.level}</span>{/if}
+              </div>
+              {#if item.subtitle}<span class="sch-li-sub">{item.subtitle}</span>{/if}
+              {#if item.meta}<span class="sch-li-meta">{item.meta}</span>{/if}
+            </button>
+          </li>
+        {:else}
+          <li class:is-link={!!href}>
+            <div class="sch-li-head">
+              {#if href}
+                <a class="sch-li-title" {href} target="_blank" rel="noopener">{item.title}<Icon name="external" small /></a>
+              {:else}
+                <b>{item.title}</b>
+              {/if}
+              {#if item.level}<span class="chip">{item.level}</span>{/if}
+            </div>
+            {#if item.subtitle}<span class="sch-li-sub">{item.subtitle}</span>{/if}
+            {#if item.meta}<span class="sch-li-meta">{item.meta}</span>{/if}
+          </li>
+        {/if}
       {/each}
     </ul>
   {:else if block.type === 'table'}

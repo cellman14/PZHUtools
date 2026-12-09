@@ -52,6 +52,18 @@ ZX_CACHE_FILE_NAME = "zx_schedule_cache.json"
 
 NEWS_REFRESH_SEC = 1800
 
+# 能力层后台刷新节奏（秒）：数据变化慢，不按实时请求上游。
+DATA_REFRESH_TODOS_SEC = 7200
+DATA_REFRESH_HISTORY_SEC = 86400
+DATA_REFRESH_MESSAGES_SEC = 7200
+DATA_REFRESH_COURSES_SEC = 604800
+DATA_REFRESH_SCHEDULE_SEC = 86400
+DATA_REFRESH_EXAMS_SEC = 86400
+DATA_REFRESH_NEWS_SEC = 7200
+# 手动/查看触发的冷却：课表 10 分钟，其余 30 秒，防止连点打上游。
+DATA_REFRESH_SCHEDULE_COOLDOWN_SEC = 600
+DATA_REFRESH_COOLDOWN_SEC = 30
+
 # 插件启停清单：卸载或临时停用插件时，把它的 key 加进来即可；
 # 加载器只看这份清单，不需要改发现逻辑或 Main.py。
 DISABLED_PLUGINS: frozenset[str] = frozenset()

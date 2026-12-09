@@ -140,7 +140,36 @@ _V1_STATEMENTS: tuple[str, ...] = (
 
 V1 = Migration(version=1, name="初始表结构", statements=_V1_STATEMENTS)
 
-MIGRATIONS: tuple[Migration, ...] = (V1,)
+# ── v2：学习通学习统计快照（Docs/Design/模块划分.md 第 5.1 节） ──────────
+_V2_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE study_snapshot (
+      course_id   TEXT PRIMARY KEY,
+      class_id    TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      payload     TEXT NOT NULL,
+      scanned_at  TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX idx_study_scanned ON study_snapshot(scanned_at)",
+)
+
+V2 = Migration(version=2, name="学习统计快照", statements=_V2_STATEMENTS)
+
+# ── v3：数据集快照（Docs/Design/模块划分.md 第 5.1 节） ──────────────────
+_V3_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE data_snapshot (
+      key        TEXT PRIMARY KEY,
+      payload    TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    )
+    """,
+)
+
+V3 = Migration(version=3, name="数据集快照", statements=_V3_STATEMENTS)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3)
 
 SCHEMA_VERSION = MIGRATIONS[-1].version
 

@@ -5,7 +5,7 @@
 
 取值约定（``api = 1``）：
 
-- ``data``：``todo`` / ``message`` / ``schedule`` / ``course`` / ``news`` / ``calendar``
+- ``data``：``todo`` / ``message`` / ``schedule`` / ``course`` / ``exam`` / ``news`` / ``calendar``
 - ``http``：域名白名单，只写主机名，不带协议、端口与路径
 - ``storage``：``kv`` / ``files``
 - ``jobs`` / ``notify``：布尔值
@@ -27,7 +27,9 @@ _log = get_logger("runtime.permissions")
 #: 七个能力的名字；``accounts`` 隐式提供，其余按清单声明。
 CAPABILITY_NAMES = ("accounts", "data", "http", "storage", "jobs", "notify", "ui")
 
-DATA_TYPES = frozenset({"todo", "message", "schedule", "course", "news", "calendar"})
+DATA_TYPES = frozenset(
+    {"todo", "message", "schedule", "course", "exam", "news", "calendar"}
+)
 STORAGE_KINDS = frozenset({"kv", "files"})
 UI_KINDS = frozenset({"page", "card", "settings", "iframe"})
 

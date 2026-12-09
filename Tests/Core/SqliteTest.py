@@ -27,10 +27,12 @@ DESIGN_TABLES = {
     "feed_events",
     "news",
     "schedule_cache",
+    "data_snapshot",
     "tool_installs",
     "audit_log",
     "settings",
     "devices",
+    "study_snapshot",
 }
 
 DESIGN_INDEXES = {
@@ -38,6 +40,7 @@ DESIGN_INDEXES = {
     "idx_feed_deadline",
     "idx_feed_events_item",
     "idx_audit_tool",
+    "idx_study_scanned",
 }
 
 
@@ -68,9 +71,9 @@ class FreshDatabaseTest(DbCase):
         result = self.migrate(timestamp="2026-12-07T18:00:00+08:00")
         self.assertEqual(result.from_version, 0)
         self.assertEqual(result.to_version, Schema.SCHEMA_VERSION)
-        self.assertEqual(result.applied, (1,))
+        self.assertEqual(result.applied, (1, 2, 3))
         self.assertIsNone(result.backup_path)  # 空库没有可丢的数据，不备份
-        self.assertEqual(self.meta("schema_version"), "1")
+        self.assertEqual(self.meta("schema_version"), "3")
         self.assertEqual(self.meta("created_at"), "2026-12-07T18:00:00+08:00")
 
     def test_all_design_tables_exist(self):
@@ -231,7 +234,9 @@ class ForeignKeyTest(DbCase):
 
 class BackupRestoreTest(DbCase):
     def _seed_v1(self):
-        self.migrate()
+        with mock.patch.object(Schema, "MIGRATIONS", (Schema.V1,)), \
+                mock.patch.object(Schema, "SCHEMA_VERSION", 1):
+            self.migrate()
         conn = Sqlite.connect(self.db)
         try:
             with Sqlite.transaction(conn):
@@ -242,7 +247,7 @@ class BackupRestoreTest(DbCase):
     def test_upgrade_backs_up_before_writing(self):
         self._seed_v1()
         ok = Schema.Migration(version=2, name="add", statements=("CREATE TABLE extra (id INTEGER)",))
-        with mock.patch.object(Schema, "MIGRATIONS", Schema.MIGRATIONS + (ok,)), \
+        with mock.patch.object(Schema, "MIGRATIONS", (Schema.V1, ok)), \
                 mock.patch.object(Schema, "SCHEMA_VERSION", 2):
             result = self.migrate()
         self.assertEqual(result.applied, (2,))
@@ -261,7 +266,7 @@ class BackupRestoreTest(DbCase):
                 "INSERT INTO half (missing_column) VALUES (1)",
             ),
         )
-        with mock.patch.object(Schema, "MIGRATIONS", Schema.MIGRATIONS + (broken,)), \
+        with mock.patch.object(Schema, "MIGRATIONS", (Schema.V1, broken)), \
                 mock.patch.object(Schema, "SCHEMA_VERSION", 2):
             with self.assertRaises(MigrationError):
                 self.migrate()
@@ -291,7 +296,7 @@ class BackupRestoreTest(DbCase):
         broken = Schema.Migration(
             version=2, name="boom", statements=("CREATE TABLE half (id INTEGER)", "SELEC 1")
         )
-        with mock.patch.object(Schema, "MIGRATIONS", Schema.MIGRATIONS + (broken,)), \
+        with mock.patch.object(Schema, "MIGRATIONS", (Schema.V1, broken)), \
                 mock.patch.object(Schema, "SCHEMA_VERSION", 2), \
                 mock.patch.object(Sqlite, "restore", side_effect=OSError("locked")):
             with self.assertRaises(MigrationError) as ctx:

@@ -1,10 +1,14 @@
-"""``ctx.ui``：13 个 UI Schema 构造器与按工具隔离的页面/动作注册表。
+"""``ctx.ui``：UI Schema 构造器与按工具隔离的页面/动作注册表。
 
-构造器只生成纯字典，不做渲染；``button`` / ``form`` 里的可调用对象由宿主
-注册成动作 ID，前端回调 ``POST /api/tools/<id>/action/<name>``。
+构造器只生成纯字典，不做渲染；``button`` / ``form`` / 列表项 ``action`` 里的
+可调用对象由宿主注册成动作 ID，前端回调
+``POST /api/tools/<id>/action/<name>``。
 
 注册表以工具 ID 隔离：一个工具看不到另一个工具的页面与动作，停用时整体清除。
 页面与动作名只允许小写字母、数字与连字符，避免 URL 编码歧义。
+
+``ui = ["card"]`` 允许额外注册名为 ``card`` 的页面：宿主在首页为已启用工具
+渲染这个页面，工具开关即首页卡片的开关。
 """
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from Capabilities.Errors import UiError
@@ -135,7 +140,7 @@ class Ui:
         self._kinds = frozenset(kinds)
         self._registry = registry
 
-    # ── 11 个构造器 ─────────────────────────────────────────────
+    # ── 12 个构造器 ─────────────────────────────────────────────
     def page(self, blocks: list[dict]) -> dict:
         """页面根块：``{"type": "page", "blocks": [...]}``。"""
         checked = [_check_block(block) for block in _require_dicts(blocks, "blocks")]
@@ -152,7 +157,11 @@ class Ui:
         return {"type": "text", "text": _require_text(text, "正文")}
 
     def list(self, items: list[dict]) -> dict:
-        """列表块；每项固定字段 ``title`` / ``subtitle`` / ``meta`` / ``url`` / ``level``。"""
+        """列表块；每项固定字段 ``title`` / ``subtitle`` / ``meta`` / ``url`` / ``level``。
+
+        每项可选 ``action``（可调用）：整行变成按钮，点击调用 ``action(ctx)``；
+        与 ``url`` 互斥。
+        """
         normalized: list[dict] = []
         for item in _require_dicts(items, "items"):
             entry = {"title": _require_text(item.get("title", ""), "列表项 title", allow_empty=True)}
@@ -166,6 +175,15 @@ class Ui:
                     parts = urlsplit(entry["url"])
                     if parts.scheme not in ("http", "https") or not parts.netloc:
                         raise UiError("列表项 url 必须是 http(s) 绝对地址")
+            if item.get("action") is not None:
+                action = item["action"]
+                if not callable(action):
+                    raise UiError("列表项 action 必须可调用")
+                if "url" in entry:
+                    raise UiError("列表项不能同时提供 url 与 action")
+                entry["action"] = self._register_callback(
+                    "item", lambda ctx, _payload, fn=action: fn(ctx)
+                )
             if item.get("level") is not None:
                 if item["level"] not in LEVELS:
                     raise UiError("列表项 level 只能是 L0 或 L1")
@@ -203,6 +221,22 @@ class Ui:
             "label": _require_text(label, "指标标签"),
             "value": _require_text(str(value), "指标值", allow_empty=True),
         }
+
+    def countdown(self, target: str, label: str = "") -> dict:
+        """倒计时块：前端按 ``target`` 每秒刷新，显示天/时/分/秒。
+
+        ``target`` 是 ISO 8601 时间字符串；``label`` 是可选的说明文字。
+        目标过去后各项归零。
+        """
+        text = _require_text(target, "倒计时目标时间")
+        try:
+            datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise UiError("countdown 的 target 必须是 ISO 8601 时间") from exc
+        block = {"type": "countdown", "target": text}
+        if label:
+            block["label"] = _require_text(label, "倒计时标签")
+        return block
 
     def form(
         self,
@@ -286,10 +320,18 @@ class Ui:
         title: str,
         render: Callable[[object], dict],
     ) -> None:
-        """注册页面；``render(ctx)`` 返回 ``page(...)`` 构造的字典。"""
+        """注册页面；``render(ctx)`` 返回 ``page(...)`` 构造的字典。
+
+        名为 ``card`` 的页面是首页卡片，需要清单声明 ``ui = ["card"]``；
+        其它页面需要 ``ui = ["page"]``，``settings`` 页面也可由
+        ``ui = ["settings"]`` 单独开启。
+        """
         if not _NAME.match(str(name)):
             raise UiError(f"页面名非法：{name!r}（小写字母开头，可含数字与连字符）")
-        if "page" not in self._kinds and not (
+        if name == "card":
+            if "card" not in self._kinds:
+                raise UiError("清单未声明 ui = [\"card\"]，不能注册首页卡片")
+        elif "page" not in self._kinds and not (
             "settings" in self._kinds and name == "settings"
         ):
             raise UiError("清单未声明 ui = [\"page\"]，不能注册页面")

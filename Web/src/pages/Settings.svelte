@@ -32,6 +32,7 @@
   let showThemes = false;
   let portValue = 8768;
   let portSaving = false;
+  let dataBusy = '';
 
   let audit: AuditEntry[] = [];
   let auditOpen = false;
@@ -88,6 +89,24 @@
     } catch (err) {
       onNotify(`保存失败：${messageOf(err)}`);
       try { settings = await api.settings(); } catch (e) { /* 保留现状 */ }
+    }
+  }
+
+  async function refreshDataset(target: string, label: string): Promise<void> {
+    if (dataBusy) return;
+    dataBusy = target;
+    try {
+      const result = await api.refreshData([target], true);
+      if (!result.started) {
+        onNotify(result.reason ?? '刷新任务未启动');
+        return;
+      }
+      onNotify(`已开始刷新${label}，完成后自动更新`);
+      window.setTimeout(() => void onRefresh(), 2000);
+    } catch (err) {
+      onNotify(`刷新失败：${messageOf(err)}`);
+    } finally {
+      dataBusy = '';
     }
   }
 
@@ -437,6 +456,22 @@
           aria-label="通知提醒" disabled={!settings}
           on:click={toggleNotifications}
         ></button>
+      </div>
+    </section>
+
+    <section class="card set-card">
+      <h2>数据刷新</h2>
+      <div class="set-row">
+        <div class="label"><b>课表</b><span>每 24 小时自动刷新；打开课表页也会刷新</span></div>
+        <button class="btn sm" disabled={!!dataBusy} on:click={() => refreshDataset('schedule', '课表')}>
+          {dataBusy === 'schedule' ? '刷新中' : '立即刷新'}
+        </button>
+      </div>
+      <div class="set-row">
+        <div class="label"><b>课程列表</b><span>每 7 天自动刷新；学期初建议手动刷新一次</span></div>
+        <button class="btn sm" disabled={!!dataBusy} on:click={() => refreshDataset('courses', '课程列表')}>
+          {dataBusy === 'courses' ? '刷新中' : '立即刷新'}
+        </button>
       </div>
     </section>
 

@@ -17,6 +17,9 @@ from Capabilities.Accounts.storage.Vault import Vault
 from Capabilities.Data import DataSources
 from Capabilities.Data.Archive import Archive
 from Capabilities.Data.Capability import Data
+from Capabilities.Data.RefreshStore import RefreshStore
+from Capabilities.Data.SnapshotStore import SnapshotStore
+from Capabilities.Data.StudyStore import StudyStore
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,9 @@ class Capabilities:
 
     accounts: Accounts
     data: Data
+    study_store: StudyStore
+    snapshot: SnapshotStore
+    refresh_store: RefreshStore
 
 
 def build_capabilities(
@@ -40,10 +46,22 @@ def build_capabilities(
     会看错凭据；省略时两者都用默认 vault，一致。
     """
     shared_vault = vault if vault is not None else Vault()
-    data_sources = sources if sources is not None else DataSources(shared_vault)
+    data_sources = (
+        sources if sources is not None else DataSources(shared_vault, accounts=manager)
+    )
+    study_store = StudyStore(db_path)
+    snapshot = SnapshotStore(db_path)
     return Capabilities(
         accounts=Accounts(manager, shared_vault),
-        data=Data(data_sources, Archive(db_path)),
+        data=Data(
+            data_sources,
+            Archive(db_path),
+            snapshot=snapshot,
+            study_store=study_store,
+        ),
+        study_store=study_store,
+        snapshot=snapshot,
+        refresh_store=RefreshStore(db_path),
     )
 
 

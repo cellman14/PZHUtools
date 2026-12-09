@@ -1,4 +1,4 @@
-"""SDK 契约冻结：api=1、能力方法预算（业务 20 / UI 13）与工具清单一致性。"""
+"""SDK 契约冻结：api=1、能力方法预算（业务 23 / UI 14）与工具清单一致性。"""
 from __future__ import annotations
 
 import inspect
@@ -35,17 +35,18 @@ def _public_functions(cls) -> set[str]:
 
 
 class SurfaceBudgetTest(unittest.TestCase):
-    """方法预算：业务能力合计 20，UI 13。新增公开方法必须先改这里的账本。"""
+    """方法预算：业务能力合计 23，UI 14。新增公开方法必须先改这里的账本。"""
 
-    def test_ui_surface_is_thirteen(self):
+    def test_ui_surface_is_fourteen(self):
         expected = {
             "page", "heading", "text", "list", "table", "card", "stat",
-            "form", "chart", "button", "divider", "register_page", "on_action",
+            "countdown", "form", "chart", "button", "divider",
+            "register_page", "on_action",
         }
         self.assertEqual(_public_functions(Ui), expected)
-        self.assertEqual(len(expected), 13)
+        self.assertEqual(len(expected), 14)
 
-    def test_business_surface_is_twenty(self):
+    def test_business_surface_is_twenty_three(self):
         surface = {
             "accounts": _public_functions(Accounts),
             "data": _public_functions(Data),
@@ -56,14 +57,17 @@ class SurfaceBudgetTest(unittest.TestCase):
         }
         expected = {
             "accounts": {"providers", "status"},
-            "data": {"todos", "messages", "schedule", "courses", "news", "calendar"},
+            "data": {
+                "todos", "messages", "schedule", "courses", "news", "calendar",
+                "study_overview", "study_detail", "exams",
+            },
             "http": {"get", "post"},
             "storage": {"get", "set", "delete", "read", "write", "list"},
             "jobs": {"daily", "every", "cron"},
             "notify": {"send"},
         }
         self.assertEqual(surface, expected)
-        self.assertEqual(sum(len(names) for names in surface.values()), 20)
+        self.assertEqual(sum(len(names) for names in surface.values()), 23)
         self.assertEqual(_public_functions(Storage), set())  # 只经 kv / files 两个属性暴露
 
     def test_capability_names_and_api_version(self):
@@ -83,7 +87,7 @@ class ManifestConsistencyTest(unittest.TestCase):
         entries = [path for path in tools_dir.iterdir() if path.is_dir()]
         self.assertEqual(
             sorted(path.name for path in entries),
-            ["inbox", "news", "tasks", "timetable"],
+            ["countdown", "inbox", "links", "news", "tasks", "timetable"],
         )
         for directory in entries:
             tool = self._read(directory)["tool"]

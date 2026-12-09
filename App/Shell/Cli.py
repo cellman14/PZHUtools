@@ -148,6 +148,8 @@ def _run_dev(argv: list[str]) -> int:
     from Capabilities.Accounts.storage.Vault import Vault
     from Capabilities.Assembly import build_capabilities
     from Capabilities.Data import DataSources
+    from Capabilities.Data.RefreshWorker import RefreshWorker
+    from Capabilities.Data.StudyWorker import StudyWorker
     from Kernel import Paths, Sqlite
     from Kernel.Log import configure, get_logger
     from Runtime.Toolbox import build_toolbox
@@ -165,7 +167,7 @@ def _run_dev(argv: list[str]) -> int:
 
     vault = Vault()
     accounts = AccountManager(vault)
-    data = DataSources(vault)
+    data = DataSources(vault, accounts=accounts)
     capabilities = build_capabilities(accounts, data, vault=vault)
     toolbox = build_toolbox(
         {"accounts": capabilities.accounts, "data": capabilities.data},
@@ -191,6 +193,12 @@ def _run_dev(argv: list[str]) -> int:
 
     plugin_root = data_dir / "plugins"
     plugin_root.mkdir(parents=True, exist_ok=True)
+    study_worker = StudyWorker(capabilities.data)
+    refresh_worker = RefreshWorker(
+        data,
+        store=capabilities.refresh_store,
+        snapshot=capabilities.snapshot,
+    )
     app = create_app(
         accounts,
         data,
@@ -199,7 +207,11 @@ def _run_dev(argv: list[str]) -> int:
         tools=toolbox.runtime,
         vault=vault,
         db_path=Paths.db_path(),
+        study_worker=study_worker,
+        refresh_worker=refresh_worker,
     )
+    study_worker.start()
+    refresh_worker.start()
     watcher = _HotReload(toolbox.runtime, tool_dir, log)
     watcher.start()
 
@@ -232,6 +244,8 @@ def _run_dev(argv: list[str]) -> int:
         pass
     finally:
         watcher.stop()
+        study_worker.stop(wait=False)
+        refresh_worker.stop(wait=False)
         toolbox.scheduler.stop(wait=False)
         toolbox.runtime.teardown_all()
         accounts.close()

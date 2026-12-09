@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 
 import requests
@@ -15,21 +16,28 @@ from Capabilities.Accounts.storage.CookieStore import CookieStore
 from Capabilities.Accounts.storage.Vault import Vault
 from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
     Course,
+    CourseStudy,
     SessionError,
     check_session,
     course_module_url,
+    fetch_course_study,
     fetch_courses,
     fetch_messages,
     fetch_pending_exams,
     fetch_pending_works,
+    fetch_sign_records,
+    fetch_study_tokens,
+    fetch_task_points,
     load_session_from_cookies_file,
     parse_examnotes_datetime,
     parse_remaining_to_deadline,
 )
 from Kernel.exceptions import AuthRequired, UpstreamError
+from Kernel.Log import get_logger
 from Capabilities.Data.base import SourceFacade, raise_auth, raise_upstream
 
 _COOKIES = slot("xuexitong", "cookies")
+_log = get_logger("capabilities.data.xuexitong")
 
 
 def _work_deadline(item) -> tuple[datetime | None, float]:
@@ -158,3 +166,68 @@ class XuexitongSource(SourceFacade):
                 ambiguous.add(key)
             links[key] = urls
         return {key: urls for key, urls in links.items() if key not in ambiguous}
+
+    # ── 学习统计 ──────────────────────────────────────────────────
+    def study_summaries(self) -> list[dict]:
+        """全部课程的学习统计摘要；单门课失败只跳过该课，不拖垮整次扫描。"""
+        session = self._session()
+        try:
+            courses = fetch_courses(session)
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        out: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        for course in courses:
+            key = (course.course_id, course.class_id)
+            if not all(key) or key in seen:
+                continue
+            seen.add(key)
+            try:
+                tokens = fetch_study_tokens(session, course)
+                study = fetch_course_study(session, course, tokens)
+            except SessionError as exc:
+                _log.warning(
+                    "study_summary_skipped",
+                    course_id=course.course_id,
+                    error_type=type(exc).__name__,
+                )
+                continue
+            out.append(_study_row(course, study))
+        return out
+
+    def study_detail(self, course_id: str) -> dict:
+        """单门课的摘要、签到记录与任务点；课程不存在抛 ``ValueError``。"""
+        session = self._session()
+        try:
+            courses = fetch_courses(session)
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        course = next(
+            (item for item in courses if item.course_id == str(course_id).strip()),
+            None,
+        )
+        if course is None:
+            raise ValueError(f"没有找到课程 {course_id}")
+        try:
+            tokens = fetch_study_tokens(session, course)
+            study = fetch_course_study(session, course, tokens)
+            signs = fetch_sign_records(session, course)
+            tasks = fetch_task_points(session, course, tokens)
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        return {
+            "summary": _study_row(course, study),
+            "sign_records": [asdict(item) for item in signs],
+            "task_points": [asdict(item) for item in tasks],
+        }
+
+
+def _study_row(course: Course, study: CourseStudy) -> dict:
+    """适配器摘要 + 课程身份 → 能力层行。"""
+    row = asdict(study)
+    row.update(
+        course_id=course.course_id,
+        class_id=course.class_id,
+        name=course.name,
+    )
+    return row

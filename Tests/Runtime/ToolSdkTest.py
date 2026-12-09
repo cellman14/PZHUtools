@@ -89,6 +89,15 @@ def setup(ctx):
     ctx.jobs.every(60, _job)
 '''
 
+CARD_TOOL = '''
+def _render(ctx):
+    return ctx.ui.page([ctx.ui.text("card")])
+
+
+def setup(ctx):
+    ctx.ui.register_page("card", title="卡片", render=_render)
+'''
+
 USE_UI_UNDECLARED = '''
 def setup(ctx):
     ctx.ui
@@ -164,6 +173,18 @@ class ToolSdkTest(unittest.TestCase):
         toolbox.runtime.load_all()
         item = toolbox.runtime.report()[0]
         self.assertEqual(item["pages"], [{"name": "index", "title": "存储"}])
+
+    def test_card_page_requires_card_kind(self):
+        self._write("card", '[requires]\nui = ["card"]\n', CARD_TOOL)
+        self._write("pageonly", '[requires]\nui = ["page"]\n', CARD_TOOL)
+        toolbox = self._toolbox()
+        toolbox.runtime.load_all()
+        self.assertEqual(toolbox.runtime.get("tester/card").state, "enabled")
+        page = toolbox.runtime.invoke_page("tester/card", "card")
+        self.assertEqual(page["blocks"][0]["text"], "card")
+        record = toolbox.runtime.get("tester/pageonly")
+        self.assertEqual(record.state, "failed")
+        self.assertIn("card", record.error)
 
     def test_action_receives_payload_and_returns_result(self):
         self._write("form", '[requires]\nui = ["page"]\n', FORM_TOOL)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import type { Todo } from '../lib/api';
+  import { messageOf, type Todo } from '../lib/api';
   import { dueBucket, formatDue, formatMoment, parseTime, safeUrl } from '../lib/format';
 
   export let todos: Todo[] = [];
@@ -9,7 +9,7 @@
   export let lastSync: Date | null = null;
   export let onToggle: (id: string) => void = () => {};
   export let onNotify: (text: string) => void = () => {};
-  export let onRefresh: () => Promise<void> = async () => {};
+  export let onRefresh: () => Promise<string> = async () => '';
 
   let filter: 'all' | 'today' | 'week' = 'all';
   let syncing = false;
@@ -52,8 +52,9 @@
   async function sync(): Promise<void> {
     syncing = true;
     try {
-      await onRefresh();
-      onNotify('已刷新 · 本机数据为最新');
+      onNotify(await onRefresh());
+    } catch (err) {
+      onNotify(`刷新失败：${messageOf(err)}`);
     } finally {
       syncing = false;
     }

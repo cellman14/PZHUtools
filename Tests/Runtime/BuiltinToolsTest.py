@@ -1,4 +1,4 @@
-"""四个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
+"""六个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
 from __future__ import annotations
 
 import ast
@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +15,7 @@ APP = ROOT / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Models import Message, News, Schedule, Todo  # noqa: E402
+from Models import Exam, Message, News, Schedule, Todo  # noqa: E402
 from Runtime.Toolbox import build_toolbox  # noqa: E402
 
 FORBIDDEN_IMPORTS = {
@@ -110,14 +110,64 @@ class FakeData:
                     "time": "08:00-09:40",
                     "course": "高等数学",
                     "room": "A101",
-                }
+                },
+                {
+                    "week": 2,
+                    "day_index": (today + timedelta(days=3)).isoweekday(),
+                    "date": (today + timedelta(days=3)).isoformat(),
+                    "time": "09:00-11:00",
+                    "course": "高等数学",
+                    "room": "A101",
+                    "type_name": "考务类",
+                },
+                {
+                    "week": 2,
+                    "day_index": (today + timedelta(days=4)).isoweekday(),
+                    "date": (today + timedelta(days=4)).isoformat(),
+                    "time": "15:00-16:59",
+                    "course": "线性代数 · 李老师",
+                    "room": "B203",
+                    "type_name": "考务类",
+                },
             ],
             daily=[],
             reason=None,
         )
+        self._exams = [
+            Exam(
+                id="e1",
+                course="高等数学",
+                date=(today + timedelta(days=3)).isoformat(),
+                start="09:00",
+                end="11:00",
+                room="A101",
+                seat="12",
+            ),
+            Exam(
+                id="e2",
+                course="大学物理",
+                date=(today + timedelta(days=5)).isoformat(),
+                start="14:00",
+                end="16:00",
+                room="B202",
+                seat="",
+            ),
+            Exam(
+                id="e3",
+                course="已结束的考试",
+                date=(today - timedelta(days=1)).isoformat(),
+                start="09:00",
+                end="11:00",
+                room="C303",
+                seat="",
+            ),
+        ]
 
     def todos(self, include_done: bool = False) -> list:
         return list(self._todos)
+
+    def exams(self, semester: str | None = None) -> list:
+        return list(self._exams)
 
     def messages(self, since: str | None = None, limit: int = 50) -> list:
         return list(self._messages)[:limit]
@@ -157,14 +207,93 @@ class BuiltinToolsTest(unittest.TestCase):
         for name in [n for n in sys.modules if n.startswith("pzhutools_tool_")]:
             sys.modules.pop(name, None)
 
-    def test_all_four_builtins_are_enabled(self):
+    def test_all_six_builtins_are_enabled(self):
         states = {item["id"]: item["state"] for item in self.toolbox.runtime.report()}
         self.assertEqual(states, {
+            "pzhutools/countdown": "enabled",
             "pzhutools/inbox": "enabled",
+            "pzhutools/links": "enabled",
             "pzhutools/news": "enabled",
             "pzhutools/tasks": "enabled",
             "pzhutools/timetable": "enabled",
         })
+
+    def test_countdown_merges_sources_and_dedupes(self):
+        tool_id = "pzhutools/countdown"
+        page = self.toolbox.runtime.invoke_page(tool_id, "index")
+        stats = {b["label"]: b["value"] for b in page["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats, {"待考": "3 场"})
+        nearest_start = datetime.combine(
+            _today() + timedelta(days=3), time(9, 0)
+        ).astimezone().isoformat()
+        ticker = next(b for b in page["blocks"] if b["type"] == "countdown")
+        self.assertEqual(ticker["label"], "距离最近考试")
+        self.assertEqual(ticker["target"], nearest_start)
+        items = next(b for b in page["blocks"] if b["type"] == "list")["items"]
+        self.assertEqual(
+            [item["title"] for item in items],
+            ["高等数学", "线性代数", "大学物理"],
+        )
+        self.assertEqual(items[0]["meta"], "3 天后")
+        self.assertEqual(items[1]["meta"], "4 天后")
+        self.assertIn("12 号座", items[0]["subtitle"])
+
+        card = self.toolbox.runtime.invoke_page(tool_id, "card")
+        self.assertEqual([block["type"] for block in card["blocks"]], ["list", "countdown"])
+        ticker = next(b for b in card["blocks"] if b["type"] == "countdown")
+        self.assertEqual(ticker["label"], "距离考试")
+        self.assertEqual(ticker["target"], nearest_start)
+        nearest = next(b for b in card["blocks"] if b["type"] == "list")["items"][0]
+        self.assertEqual(nearest["title"], "高等数学")
+        self.assertEqual(nearest["meta"], "1/3 场 · 点击选择")
+        self.assertTrue(nearest["action"].startswith("item-"))
+        self.assertIn("B203", "".join(
+            item["subtitle"] for b in page["blocks"]
+            if b["type"] == "list" for item in b["items"] if item["title"] == "线性代数"
+        ))
+
+    def test_countdown_card_selection_box(self):
+        tool_id = "pzhutools/countdown"
+
+        def blocks():
+            return self.toolbox.runtime.invoke_page(tool_id, "card")["blocks"]
+
+        def listed():
+            return next(b for b in blocks() if b["type"] == "list")["items"]
+
+        def target():
+            return next(b for b in blocks() if b["type"] == "countdown")["target"]
+
+        starts = [
+            datetime.combine(_today() + timedelta(days=3), time(9, 0)).astimezone().isoformat(),
+            datetime.combine(_today() + timedelta(days=4), time(15, 0)).astimezone().isoformat(),
+        ]
+        folded = listed()[0]
+        self.assertEqual(folded["title"], "高等数学")
+        self.assertEqual(folded["meta"], "1/3 场 · 点击选择")
+        self.assertEqual(
+            self.toolbox.runtime.invoke_action(tool_id, folded["action"]),
+            {"reload": True},
+        )
+        opened = listed()
+        self.assertEqual(
+            [(item["title"], item["meta"]) for item in opened],
+            [("高等数学", "已选"), ("线性代数", "4 天后"), ("大学物理", "5 天后")],
+        )
+        self.assertEqual(
+            self.toolbox.runtime.invoke_action(tool_id, opened[1]["action"]),
+            {"reload": True},
+        )
+        chosen = listed()
+        self.assertEqual(len(chosen), 1)
+        self.assertEqual(chosen[0]["title"], "线性代数")
+        self.assertEqual(chosen[0]["meta"], "2/3 场 · 点击选择")
+        self.assertEqual(target(), starts[1])
+        self.toolbox.runtime.invoke_action(tool_id, chosen[0]["action"])
+        self.assertEqual(len(listed()), 3)
+        self.toolbox.runtime.invoke_action(tool_id, listed()[0]["action"])
+        self.assertEqual(len(listed()), 1)
+        self.assertEqual(target(), starts[0])
 
     def test_timetable_page(self):
         page = self.toolbox.runtime.invoke_page("pzhutools/timetable", "index")
@@ -221,6 +350,75 @@ class BuiltinToolsTest(unittest.TestCase):
         stats = {b["label"]: b["value"] for b in again["blocks"] if b["type"] == "stat"}
         self.assertEqual(stats["条目"], "2")
 
+    def test_links_never_ships_internal_addresses(self):
+        tool_id = "pzhutools/links"
+        urls: list[str] = []
+        for page_name in ("index", "academic", "departments", "colleges"):
+            page = self.toolbox.runtime.invoke_page(tool_id, page_name)
+            for block in page["blocks"]:
+                if block["type"] == "list":
+                    urls.extend(item["url"] for item in block["items"])
+        self.assertGreater(len(urls), 30)
+        for url in urls:
+            self.assertRegex(url, r"^https?://")
+            self.assertNotIn("172.31.", url)
+            self.assertNotIn("10.51.", url)
+            self.assertNotIn("webauth", url)
+
+    def test_links_custom_filter_pin_and_hide(self):
+        tool_id = "pzhutools/links"
+        manage = self.toolbox.runtime.invoke_page(tool_id, "manage")
+        add_form = next(b for b in manage["blocks"] if b["type"] == "form")
+        bad = self.toolbox.runtime.invoke_action(tool_id, add_form["action"], {
+            "name": "危险链接", "url": "javascript:alert(1)", "group": "常用", "note": "",
+        })
+        self.assertFalse(bad.get("reload"))
+        self.assertIn("网址", bad["message"])
+
+        added = self.toolbox.runtime.invoke_action(tool_id, add_form["action"], {
+            "name": "我的入口", "url": "https://example.test/home", "group": "常用", "note": "测试",
+        })
+        self.assertTrue(added["reload"])
+        index = self.toolbox.runtime.invoke_page(tool_id, "index")
+        titles = [
+            item["title"] for block in index["blocks"]
+            if block["type"] == "list" for item in block["items"]
+        ]
+        self.assertIn("我的入口", titles)
+
+        filter_form = next(b for b in index["blocks"] if b["type"] == "form")
+        self.toolbox.runtime.invoke_action(tool_id, filter_form["action"], {"keyword": "我的入口"})
+        filtered = self.toolbox.runtime.invoke_page(tool_id, "index")
+        filtered_titles = [
+            item["title"] for block in filtered["blocks"]
+            if block["type"] == "list" for item in block["items"]
+        ]
+        self.assertEqual(filtered_titles, ["我的入口"])
+        clear_button = next(b for b in filtered["blocks"] if b["type"] == "button")
+        self.toolbox.runtime.invoke_action(tool_id, clear_button["action"])
+
+        manage = self.toolbox.runtime.invoke_page(tool_id, "manage")
+        forms = [b for b in manage["blocks"] if b["type"] == "form"]
+        self.assertEqual(len(forms), 3)
+        custom_form = forms[1]
+        custom_target = custom_form["fields"][0]["options"][0]
+        self.toolbox.runtime.invoke_action(tool_id, custom_form["action"], {
+            "target": custom_target, "operation": "置顶",
+        })
+        builtin_form = forms[2]
+        self.toolbox.runtime.invoke_action(tool_id, builtin_form["action"], {
+            "target": "教务系统 · 常用", "operation": "隐藏",
+        })
+        index = self.toolbox.runtime.invoke_page(tool_id, "index")
+        items = [
+            item for block in index["blocks"]
+            if block["type"] == "list" for item in block["items"]
+        ]
+        titles = [item["title"] for item in items]
+        self.assertNotIn("教务系统", titles)
+        self.assertEqual(titles[0], "我的入口")
+        self.assertIn("置顶", items[0]["meta"])
+
     def test_hello_example_reads_todos(self):
         toolbox = build_toolbox(
             {"accounts": FakeAccounts(), "data": FakeData()},
@@ -241,7 +439,7 @@ class BuiltinToolsTest(unittest.TestCase):
 
 
 class ImportAuditTest(unittest.TestCase):
-    """四个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
+    """六个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
 
     def test_no_forbidden_imports(self):
         sources = [path for path in (APP / "BuiltinTools").rglob("*.py")]

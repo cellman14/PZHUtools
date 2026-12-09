@@ -191,6 +191,13 @@ class AcademicProviderTest(ProviderCase):
         self.assertTrue(result["done"])
         login.assert_called_once_with("20230001", "secret")
 
+    def test_refresh_uses_saved_credentials(self):
+        provider = AcademicProvider(self.vault)
+        with patch.object(provider, "start", return_value={"ok": True, "done": True}) as start:
+            result = provider.refresh()
+        start.assert_called_once_with("http")
+        self.assertTrue(result["done"])
+
     def test_http_login_requires_credentials(self):
         with patch.object(DpapiStore, "load", side_effect=ConfigError("尚未保存")):
             with self.assertRaises(ConfigError) as ctx:

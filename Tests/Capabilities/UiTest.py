@@ -1,4 +1,4 @@
-"""ctx.ui：13 个公开方法、块形状校验与页面/动作注册表隔离。"""
+"""ctx.ui：14 个公开方法、块形状校验与页面/动作注册表隔离。"""
 from __future__ import annotations
 
 import sys
@@ -35,9 +35,44 @@ class ConstructorTest(unittest.TestCase):
             {"type": "card", "title": "卡片", "blocks": [{"type": "text", "text": "x"}]},
         )
         self.assertEqual(ui.stat("指标", 3), {"type": "stat", "label": "指标", "value": "3"})
+        self.assertEqual(
+            ui.countdown("2026-12-12T09:00:00+08:00", "距离最近考试"),
+            {
+                "type": "countdown",
+                "target": "2026-12-12T09:00:00+08:00",
+                "label": "距离最近考试",
+            },
+        )
+        self.assertEqual(
+            ui.countdown("2026-12-12T09:00:00"),
+            {"type": "countdown", "target": "2026-12-12T09:00:00"},
+        )
         self.assertEqual(ui.divider(), {"type": "divider"})
         page = ui.page([ui.divider()])
         self.assertEqual(page, {"type": "page", "blocks": [{"type": "divider"}]})
+
+    def test_list_item_action_registers_and_validates(self):
+        registry = UiRegistry()
+        ui = _ui(registry=registry)
+        seen = []
+        block = ui.list([
+            {"title": "下一场", "action": lambda ctx: seen.append(ctx) or {"reload": True}},
+        ])
+        item = block["items"][0]
+        self.assertTrue(item["action"].startswith("item-"))
+        action = registry.action("tester/ui", item["action"])
+        self.assertEqual(action("CTX", {"ignored": 1}), {"reload": True})
+        self.assertEqual(seen, ["CTX"])
+        with self.assertRaises(UiError):
+            ui.list([{"title": "x", "action": "not-callable"}])
+        with self.assertRaises(UiError):
+            ui.list([
+                {
+                    "title": "x",
+                    "url": "https://example.test/",
+                    "action": lambda ctx: None,
+                }
+            ])
 
     def test_validation_errors(self):
         ui = _ui()
@@ -55,6 +90,10 @@ class ConstructorTest(unittest.TestCase):
             ui.table([{"key": "k", "label": "l"}], [[object()]])
         with self.assertRaises(UiError):
             ui.page(["not-a-dict"])
+        with self.assertRaises(UiError):
+            ui.countdown("")
+        with self.assertRaises(UiError):
+            ui.countdown("明天")
 
     def test_form_registers_action_and_validates_fields(self):
         registry = UiRegistry()

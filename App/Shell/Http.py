@@ -26,6 +26,8 @@ DATA_KEY = "pzhutools_data"
 TOOLS_KEY = "pzhutools_tools"
 DEVICES_KEY = "pzhutools_devices"
 DB_PATH_KEY = "pzhutools_db_path"
+STUDY_WORKER_KEY = "pzhutools_study_worker"
+REFRESH_WORKER_KEY = "pzhutools_refresh_worker"
 
 #: 设计文档第 6.3 节的错误码 → HTTP 状态。
 ERROR_STATUS: dict[str, int] = {
@@ -115,6 +117,7 @@ def optional_extension(name: str) -> Any | None:
 
 __all__ = [
     "ACCOUNTS_KEY", "CAPABILITIES_KEY", "DATA_KEY", "DB_PATH_KEY", "DEVICES_KEY",
-    "ERROR_STATUS", "MANAGER_KEY", "TOOLS_KEY", "ApiError", "extension",
+    "ERROR_STATUS", "MANAGER_KEY", "REFRESH_WORKER_KEY", "STUDY_WORKER_KEY", "TOOLS_KEY",
+    "ApiError", "extension",
     "fail_response", "ok_response", "optional_extension", "response_for_error",
 ]

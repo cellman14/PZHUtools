@@ -16,6 +16,7 @@ if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
 from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
+    parse_exam_schedule,
     parse_experimental_schedule,
     parse_theory_schedule,
 )
@@ -69,6 +70,32 @@ class JwciParserFixtureTest(unittest.TestCase):
         self.assertEqual(session.course_code, "12345678")
         self.assertEqual(session.room, "A101")
         self.assertEqual(session.sections, "01-02")
+
+
+    def test_exam_schedule_keeps_fields_and_sorts(self):
+        exams = parse_exam_schedule(
+            fixture("jwci/exams.html"), semester="2026-2027-1"
+        )
+
+        self.assertEqual([exam.course for exam in exams], ["高等数学期末", "算法设计与分析"])
+        first = exams[0]
+        self.assertEqual(first.identifier, "11")
+        self.assertEqual(first.date, "2026-12-23")
+        self.assertEqual((first.start, first.end), ("15:00", "17:00"))
+        self.assertEqual((first.room, first.seat), ("2-114", "23"))
+        self.assertEqual(first.semester, "2026-2027-1")
+
+    def test_exam_schedule_skips_empty_table(self):
+        html = '<table id="dataList"><tr><td colspan="10">未查询到数据</td></tr></table>'
+        self.assertEqual(parse_exam_schedule(html), [])
+
+    def test_exam_schedule_skips_bad_rows(self):
+        html = """
+        <table id="dataList"><tbody>
+          <tr><td>1</td><td>无日期</td><td>不是日期</td><td>09:00</td><td>11:00</td><td>A1</td><td>1</td></tr>
+        </tbody></table>
+        """
+        self.assertEqual(parse_exam_schedule(html), [])
 
 
 class BoardParserFixtureTest(unittest.TestCase):

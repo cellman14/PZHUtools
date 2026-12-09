@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from Tests.Shell.support import APP, ShellTestBase
+from Kernel import Schema
 from Shell.App import create_app
 
 NEW_ROUTES = {
@@ -16,6 +17,8 @@ NEW_ROUTES = {
     ("/api/data/todos", "GET"), ("/api/data/messages", "GET"),
     ("/api/data/schedule", "GET"), ("/api/data/courses", "GET"),
     ("/api/data/news", "GET"), ("/api/data/calendar", "GET"),
+    ("/api/data/study/overview", "GET"), ("/api/data/study/<course_id>", "GET"),
+    ("/api/data/study/refresh", "POST"),
     ("/api/tools", "GET"), ("/api/tools/install", "POST"),
     ("/api/tools/<path:tool_id>/enable", "POST"),
     ("/api/tools/<path:tool_id>/disable", "POST"),
@@ -63,7 +66,7 @@ class RouteTableTest(ShellTestBase):
             set(data["accounts"]), {"chaoxing", "jwci", "zx"}
         )
         self.assertEqual(data["tools"], 0)
-        self.assertEqual(data["migration"]["schema_version"], 1)
+        self.assertEqual(data["migration"]["schema_version"], Schema.SCHEMA_VERSION)
         self.assertTrue(
             set(data["accounts"].values()) <= {"missing", "expired", "logged_in"}
         )

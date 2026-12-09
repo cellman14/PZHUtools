@@ -18,15 +18,15 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   `data/pzhutools.db`。
 - 能力骨架（P0.4）已完成：`App/Models.py` 落地带 `level` 的统一模型；
   `Capabilities/Accounts/Capability.py` 对外只给 `status` / `providers`；
-  `Capabilities/Data/Capability.py` 提供 6 个只读方法与 30 秒整块缓存；
-  `Capabilities/Assembly.py` 负责装配。
+  `Capabilities/Data/Capability.py` 提供 9 个只读方法，请求路径只读 SQLite
+  快照；`Capabilities/Assembly.py` 负责装配。
 - 工具运行时（P0.5）已完成：`Runtime/Manifest.py` 的 `ToolManifest` 解析
   `tool.toml`，`Runtime/Context.py` 的 `ToolContext` 按 `[requires]` 构建，
   `Runtime/Loader.py` 的 `ToolRuntime` 负责发现、加载与生命周期，
   `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。
-- 工具 SDK（P1.1–P1.6）已完成，业务能力 20 个方法与 UI 13 个方法由
-  `Tests/Runtime/ContractTest.py` 冻结。四个内置工具在 `App/BuiltinTools/`
-  （timetable / tasks / inbox / news），只依赖公开 `Context`，由
+- 工具 SDK（P1.1–P1.6）已完成，业务能力 23 个方法与 UI 14 个方法由
+  `Tests/Runtime/ContractTest.py` 冻结。六个内置工具在 `App/BuiltinTools/`
+  （timetable / tasks / inbox / news / links / countdown），只依赖公开 `Context`，由
   `Tests/Runtime/BuiltinToolsTest.py` 的导入审计守护。
   `Examples/toolbox` 是社区工具示例：声明 `ui = ["iframe"]`，Python 侧空实现，
   页面由 `static/` 承载，宿主在 `/tools/pzhutools/toolbox/` 提供并加 CSP 沙箱
@@ -45,7 +45,9 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   模型的 `level`，并验证 L2 凭据不出站；`Tests/Core/SqliteTest.py` 守护表、
   索引、唯一约束与迁移回滚；`Tests/Data/` 的适配器夹具测试保留，
   `AdapterParserFixtureTest.py` 覆盖课表与官网公告解析。P1 工具 SDK 已收尾，
-  P2（安装器、registry、前端接入）未开始。
+  P1.10 刷新收口已完成：`RefreshWorker` 后台写快照，`POST /api/data/refresh`
+  供手动触发，测试见 `Tests/Data/RefreshWorkerTest.py` 与
+  `Tests/Data/NewsRefreshTest.py`。P2（安装器、registry、前端接入）未开始。
 - **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 
@@ -101,7 +103,7 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - `App/Capabilities/` — 七个能力
 - `App/Runtime/` — 加载、权限、隔离、调度
 - `App/Shell/` — Flask 入口、HTTP 路由、CLI
-- `App/BuiltinTools/` — 随宿主分发的四个内置工具（timetable / tasks / inbox / news）
+- `App/BuiltinTools/` — 随宿主分发的六个内置工具（timetable / tasks / inbox / news / links / countdown）
 - `Examples/` — 示例工具，受测试保护；`hello` 是最小可运行示例，`toolbox` 是 iframe 社区工具示例
 - `pzhutools-tool-template/` — 工具模板仓库根，含 smoke test 与 CI
 - `Tests/` — 测试
@@ -153,18 +155,18 @@ python App\Shell\Cli.py list
 
 ```toml
 [requires]
-data = ["todo"]            # todo/message/schedule/course/news/calendar
+data = ["todo"]            # todo/message/schedule/course/exam/news/calendar/...
 http = ["example.com"]     # 只写主机名，校外只允许 HTTPS
 storage = ["kv"]           # kv / files
 jobs = true
 notify = true
-ui = ["page"]              # page / settings / iframe
+ui = ["page"]              # page / card / settings / iframe
 ```
 
 - 能力按清单声明注入。未声明的能力不得出现：访问抛 `CapabilityNotDeclared`。
 - `accounts` 隐式提供，只能查登录状态，不能触发登录。
-- 业务能力共 20 个公开方法（accounts 2、data 6、http 2、storage 6、jobs 3、
-  notify 1）；UI 共 13 个（11 个构造器 + `register_page` / `on_action`）。
+- 业务能力共 23 个公开方法（accounts 2、data 9、http 2、storage 6、jobs 3、
+  notify 1）；UI 共 14 个（12 个构造器 + `register_page` / `on_action`）。
   两套预算由 `Tests/Runtime/ContractTest.py` 冻结，新增方法需设计评审。
 - `api = 1` 内只允许新增，不允许破坏性修改。破坏性变更必须发布 `api = 2`。
 
@@ -182,9 +184,15 @@ ui = ["page"]              # page / settings / iframe
   连续 5 次故障工具停用，可用 `POST /api/tools/<id>/enable` 重启。
 - UI 使用 Schema，不返回 HTML。页面渲染与动作异常只让本次请求失败
   （422 `tool_error`），宿主继续运行；页面/动作不存在返回 404 `not_found`。
-- `ui = ["page"]` 才能 `register_page`；按钮与表单回调自动注册为动作，
-  路由为 `POST /api/tools/<id>/action/<name>`，返回 `{"reload": True}`
-  表示让前端重新取页面。
+- `ui = ["page"]` 才能 `register_page`；按钮、表单与列表项 `action` 回调自动
+  注册为动作，路由为 `POST /api/tools/<id>/action/<name>`，返回
+  `{"reload": True}` 表示让前端重新取页面。
+- `ui = ["card"]` 允许额外注册名为 `card` 的页面，宿主在首页「今日」为每个
+  已启用工具渲染一张卡片；工具箱的开关就是卡片开关，停用后注册被清理、
+  卡片消失。卡片与常规页面共用构造器与 `GET /api/tools/<id>/page/card`，
+  卡片里的动作由宿主调用并重取卡片。
+- 工具箱只提供开关与状态，不提供工具页面入口。工具内容由宿主在对应接入点
+  呈现，当前接入点是首页卡片；页面路由保留给宿主调用，不要在前端另加入口。
 - `ui = ["iframe"]` 的工具用自带页面：`static/index.html` 是入口，宿主挂到
   `GET /tools/<作者>/<工具>/<路径>`，响应带 CSP `sandbox`（没有
   `allow-same-origin`），页面读不到宿主 API、Cookie 与存储。只服务 `static/`
@@ -224,7 +232,7 @@ python -m unittest discover -s Tests -t . -p "*Test.py"
 
   文件名统一为 `*Test.py`，默认 `test*.py` 模式发现不到。
 - 契约由测试冻结，改 SDK 前先看这些用例：`Tests/Runtime/ContractTest.py`
-  （20 业务方法 / 13 UI 方法 / 内置工具清单）、`Tests/Runtime/BuiltinToolsTest.py`
+  （23 业务方法 / 14 UI 方法 / 内置工具清单）、`Tests/Runtime/BuiltinToolsTest.py`
   （禁止导入宿主模块与网络库）、`Tests/Shell/ToolsRouteTest.py`（页面与动作路由状态码）。
 - 模板自身的测试：`cd pzhutools-tool-template; python -m unittest discover -s tests -v`。
 

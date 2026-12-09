@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import type { Message, News, Schedule, ScheduleEvent, Status, Todo } from '../lib/api';
+  import SchemaView from '../components/SchemaView.svelte';
+  import { api, messageOf, type Message, type News, type Schedule, type ScheduleEvent, type SchemaPage, type Status, type Todo, type ToolRecord } from '../lib/api';
+  import { demoCountdownCard } from '../lib/demo';
   import {
     addDays, currentWeek, dateKey, dueBucket, formatDue, formatMoment, formatStamp,
     minutesOf, parseTime, todayKey,
@@ -14,14 +16,22 @@
   export let status: Status | null = null;
   export let done: Record<string, boolean> = {};
   export let lastSync: Date | null = null;
+  export let tools: ToolRecord[] = [];
+  export let demoMode = false;
   export let onGo: (page: string) => void = () => {};
   export let onToggle: (id: string) => void = () => {};
   export let onNotify: (text: string) => void = () => {};
-  export let onRefresh: () => Promise<void> = async () => {};
+  export let onRefresh: () => Promise<string> = async () => '';
+
+  type HomeCard = { id: string; title: string; schema: SchemaPage };
 
   let filter: 'all' | 'today' | 'week' = 'all';
   let refreshing = false;
   let now = new Date();
+  let cards: HomeCard[] = [];
+  let cardsKey = '';
+  let cardsBusy = false;
+  let actingCard = '';
 
   $: nowMinutes = now.getHours() * 60 + now.getMinutes();
   $: greeting = nowMinutes < 360 ? '凌晨好' : nowMinutes < 660 ? '早上好' : nowMinutes < 780 ? '中午好' : nowMinutes < 1080 ? '下午好' : '晚上好';
@@ -73,6 +83,15 @@
   $: unread = unreadList.slice(0, 3);
   $: connected = status ? Object.values(status.accounts).filter((state) => state === 'logged_in').length : 0;
   $: sources = status?.providers.length ?? Object.keys(status?.accounts ?? {}).length;
+  $: cardTools = tools.filter(
+    (tool) => tool.state === 'enabled' && (tool.pages ?? []).some((page) => page.name === 'card'),
+  );
+  $: if (demoMode) {
+    cards = [{ id: 'pzhutools/countdown', title: '考试倒计时', schema: demoCountdownCard }];
+    cardsKey = 'demo';
+  } else {
+    void syncCards(cardTools);
+  }
 
   function eventName(event: ScheduleEvent): string {
     return splitCourse(event.course).name;
@@ -83,11 +102,63 @@
     return [info.teacher, event.room].filter(Boolean).join(' · ') || '地点待定';
   }
 
+  async function syncCards(list: ToolRecord[]): Promise<void> {
+    const key = list.map((tool) => tool.id).join('|');
+    if (cardsBusy || key === cardsKey) return;
+    if (list.length === 0) {
+      cards = [];
+      cardsKey = '';
+      return;
+    }
+    cardsBusy = true;
+    try {
+      const loaded: HomeCard[] = [];
+      for (const tool of list) {
+        const entry = (tool.pages ?? []).find((page) => page.name === 'card');
+        if (!entry) continue;
+        try {
+          loaded.push({
+            id: tool.id,
+            title: entry.title || tool.name,
+            schema: await api.toolPage(tool.id, 'card'),
+          });
+        } catch (error) {
+          // 单个工具卡片失败不影响首页其他内容
+        }
+      }
+      cards = loaded;
+      cardsKey = key;
+    } finally {
+      cardsBusy = false;
+    }
+  }
+
+  async function actCard(
+    card: HomeCard,
+    action: string,
+    payload: Record<string, unknown> | null,
+  ): Promise<void> {
+    if (!action || actingCard) return;
+    actingCard = card.id;
+    try {
+      const result = await api.toolAction(card.id, action, payload);
+      const message = result.result?.message;
+      if (message) onNotify(message);
+      const schema = await api.toolPage(card.id, 'card');
+      cards = cards.map((item) => (item.id === card.id ? { ...item, schema } : item));
+    } catch (err) {
+      onNotify(`操作失败：${messageOf(err)}`);
+    } finally {
+      actingCard = '';
+    }
+  }
+
   async function refresh(): Promise<void> {
     refreshing = true;
     try {
-      await onRefresh();
-      onNotify('已刷新 · 本机数据为最新');
+      onNotify(await onRefresh());
+    } catch (err) {
+      onNotify(`刷新失败：${messageOf(err)}`);
     } finally {
       refreshing = false;
     }
@@ -212,6 +283,21 @@
     </div>
 
     <aside class="col-rail">
+      {#each cards as card (card.id)}
+        <section class="card">
+          <header class="card-head">
+            <div class="card-title"><h2>{card.title}</h2></div>
+          </header>
+          <div class="home-card-body">
+            <SchemaView
+              blocks={card.schema.blocks}
+              busy={actingCard === card.id}
+              onAct={(action, payload) => actCard(card, action, payload)}
+            />
+          </div>
+        </section>
+      {/each}
+
       <section class="card">
         <header class="card-head">
           <div class="card-title"><h2>未读消息</h2><span class="badge">{unreadList.length}</span></div>

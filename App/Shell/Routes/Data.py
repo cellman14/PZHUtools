@@ -1,4 +1,4 @@
-"""结构化数据路由：``/api/data/*`` 六个只读端点。
+"""结构化数据路由：``/api/data/*`` 只读端点。
 
 全部经 ``Capabilities.Data`` 取数，返回的模型带 ``level`` 标记；Shell 不直接
 调用任何适配器，也不接触 vault。配对设备只能访问本组路由（见 ``Shell.Origin``）。
@@ -10,7 +10,10 @@ from typing import Callable
 from flask import Blueprint, request
 
 from Models import to_dict
-from Shell.Http import CAPABILITIES_KEY, ApiError, extension, ok_response
+from Shell.Http import (
+    CAPABILITIES_KEY, REFRESH_WORKER_KEY, STUDY_WORKER_KEY, ApiError, extension,
+    ok_response, optional_extension,
+)
 
 
 def _int_arg(name: str, default: int, *, low: int, high: int) -> int:
@@ -84,6 +87,13 @@ def build_blueprint() -> Blueprint:
         data = extension(CAPABILITIES_KEY).data
         return _read(data.courses, "L1")
 
+    @bp.get("/api/data/exams")
+    def exams():
+        """教务系统考试安排（L1）；留空学期时沿用课表学期。"""
+        data = extension(CAPABILITIES_KEY).data
+        semester = request.args.get("semester") or None
+        return _read(lambda: data.exams(semester=semester), "L1")
+
     @bp.get("/api/data/news")
     def news():
         """校园公告（L0）。"""
@@ -96,6 +106,52 @@ def build_blueprint() -> Blueprint:
     def calendar():
         """校历（L0）；当前没有上游来源，返回空表。"""
         return _read(extension(CAPABILITIES_KEY).data.calendar, "L0")
+
+    @bp.get("/api/data/study/overview")
+    def study_overview():
+        """学习统计摘要（读每日快照，L1）。"""
+        data = extension(CAPABILITIES_KEY).data
+        return _read(data.study_overview, "L1", single=True)
+
+    @bp.get("/api/data/study/<course_id>")
+    def study_detail(course_id):
+        """单门课的任务点与签到明细（实时，L1）。"""
+        data = extension(CAPABILITIES_KEY).data
+        return _read(lambda: data.study_detail(course_id), "L1", single=True)
+
+    @bp.post("/api/data/study/refresh")
+    def study_refresh():
+        """触发后台重扫全部课程，立即返回；没有装配快照任务时返回 started=false。"""
+        worker = optional_extension(STUDY_WORKER_KEY)
+        started = bool(worker is not None and worker.kick())
+        return ok_response({"started": started})
+
+    @bp.post("/api/data/refresh")
+    def refresh():
+        """把数据集排入后台刷新队列，立即返回；``force`` 忽略冷却。"""
+        worker = optional_extension(REFRESH_WORKER_KEY)
+        if worker is None:
+            return ok_response({
+                "started": False, "targets": [], "reason": "刷新任务未启动",
+            })
+        body = request.get_json(silent=True)
+        if body is None:
+            body = {}
+        if not isinstance(body, dict):
+            raise ApiError("invalid_request", "请求体须为 JSON 对象")
+        targets = body.get("targets")
+        if targets is not None:
+            if (
+                not isinstance(targets, list)
+                or not targets
+                or not all(isinstance(item, str) for item in targets)
+            ):
+                raise ApiError("invalid_request", "targets 须为非空字符串数组")
+        try:
+            result = worker.kick(targets, force=bool(body.get("force", False)))
+        except ValueError as exc:
+            raise ApiError("invalid_request", str(exc)) from exc
+        return ok_response(result)
 
     return bp
 

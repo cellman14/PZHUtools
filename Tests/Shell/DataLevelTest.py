@@ -1,4 +1,4 @@
-"""数据级别：六个数据端点、模型标记与 L2 凭据的出站边界。
+"""数据级别：全部数据端点、模型标记与 L2 凭据的出站边界。
 
 P0.7 的数据级别守护分三层：
 
@@ -18,14 +18,17 @@ from types import SimpleNamespace
 from Tests.Shell.support import ShellTestBase
 
 from Capabilities.Accounts.models.Credential import slot
+from Capabilities.Data.Archive import Archive
+from Capabilities.Data.RefreshWorker import RefreshWorker
 from Kernel import Sqlite
-from Models import Course, Level, Message, News, ProviderInfo, Schedule, Term, Todo
+from Models import Course, Exam, Level, Message, News, ProviderInfo, Schedule, Term, Todo
 
 L1_ENDPOINTS = (
     "/api/data/todos",
     "/api/data/messages",
     "/api/data/schedule",
     "/api/data/courses",
+    "/api/data/exams",
 )
 L0_ENDPOINTS = (
     "/api/data/news",
@@ -71,6 +74,7 @@ class DataLevelModelTest(unittest.TestCase):
             Todo: "L1",
             Message: "L1",
             Course: "L1",
+            Exam: "L1",
             Schedule: "L1",
             News: "L0",
             Term: "L0",
@@ -104,8 +108,10 @@ class FakeXuexitong:
             }
         ]
 
-    def pending_exams(self, *, include_done: bool = False) -> list[dict]:
-        return [
+    def pending_exams(
+        self, *, include_done: bool = False, hide_expired: bool = False
+    ) -> list[dict]:
+        rows = [
             {
                 "title": "合成考试",
                 "status": "未开始",
@@ -113,8 +119,21 @@ class FakeXuexitong:
                 "url": "https://example.test/exam/1",
                 "taskref_id": "e1",
                 "deadline": "2026-12-12T09:00:00+08:00",
-            }
+            },
+            {
+                "title": "已结束考试",
+                "status": "未交",
+                "course_name": "国防教育",
+                "url": "https://example.test/exam/old",
+                "taskref_id": "e-old",
+                "expired": True,
+                "deadline": None,
+            },
         ]
+        return [row for row in rows if not (hide_expired and row.get("expired"))]
+
+    def course_links(self) -> dict:
+        return {}
 
     def messages(self, *, limit: int = 50) -> list[dict]:
         return [
@@ -140,6 +159,9 @@ class FakeXuexitong:
 class FakeWecom:
     """只返回一份合成课表的智行门面。"""
 
+    def ready(self) -> bool:
+        return True
+
     def term_overview(self) -> dict:
         return {
             "semester": "2026-2027-1",
@@ -158,12 +180,43 @@ class FakeWecom:
         }
 
 
+class FakeAcademic:
+    """只返回一份合成考试安排的教务门面。"""
+
+    def ready(self) -> bool:
+        return True
+
+    def fetch_exams(self, semester: str) -> dict:
+        return {
+            "semester": semester,
+            "exams": [
+                {
+                    "identifier": "11",
+                    "course": "合成考试安排",
+                    "date": "2026-12-23",
+                    "start": "15:00",
+                    "end": "17:00",
+                    "room": "2-114",
+                    "seat": "23",
+                }
+            ],
+        }
+
+
+class FakeNews:
+    """公告已由用例直接写库，这里只返回空增量。"""
+
+    def run(self) -> dict:
+        return {"added": 0, "channels": {}}
+
+
 class DataLevelApiTest(ShellTestBase):
     def setUp(self) -> None:
         super().setUp()
         # Data 持有 DataSources 的引用；替换门面即可喂入合成数据。
         self.sources.xuexitong = FakeXuexitong()
         self.sources.wecom = FakeWecom()
+        self.sources.academic = FakeAcademic()
         conn = Sqlite.connect(self.db)
         try:
             with Sqlite.transaction(conn):
@@ -186,8 +239,18 @@ class DataLevelApiTest(ShellTestBase):
                 )
         finally:
             conn.close()
+        # 数据端点只读快照：先让后台刷新器按合成门面写一轮。
+        worker = RefreshWorker(
+            self.sources,
+            archive=Archive(self.db),
+            store=self.capabilities.refresh_store,
+            snapshot=self.capabilities.snapshot,
+            news=FakeNews(),
+        )
+        for result in worker.run():
+            self.assertTrue(result["ok"], result)
 
-    def test_all_six_endpoints_declare_design_levels(self):
+    def test_all_data_endpoints_declare_design_levels(self):
         for path in L1_ENDPOINTS:
             body = self.body(self.client.get(path))
             self.assertEqual(body["meta"]["level"], "L1", path)
@@ -208,6 +271,15 @@ class DataLevelApiTest(ShellTestBase):
                 items = [body["data"]]
             for item in items:
                 self.assertEqual(item["level"], body["meta"]["level"], path)
+
+    def test_expired_exams_are_absent_from_the_default_todo_list(self):
+        body = self.body(self.client.get("/api/data/todos"))
+        titles = [item["title"] for item in body["data"]]
+        self.assertIn("合成考试", titles)
+        self.assertNotIn("已结束考试", titles)
+
+        history = self.body(self.client.get("/api/data/todos?include_done=1"))
+        self.assertIn("已结束考试", [item["title"] for item in history["data"]])
 
     def test_all_data_responses_are_free_of_credential_keys(self):
         for path in ALL_DATA_ENDPOINTS:
