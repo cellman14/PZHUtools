@@ -25,14 +25,16 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   `Runtime/Loader.py` 的 `ToolRuntime` 负责发现、加载与生命周期，
   `Runtime/Isolation.py` 的 `FaultTracker` 连续失败 5 次停用。
 - 工具 SDK（P1.1–P1.6）已完成，业务能力 23 个方法与 UI 14 个方法由
-  `Tests/Runtime/ContractTest.py` 冻结。六个内置工具在 `App/BuiltinTools/`
-  （timetable / tasks / inbox / news / links / countdown），只依赖公开 `Context`，由
+  `Tests/Runtime/ContractTest.py` 冻结。五个内置工具在 `App/BuiltinTools/`
+  （timetable / tasks / inbox / news / links），只依赖公开 `Context`，由
   `Tests/Runtime/BuiltinToolsTest.py` 的导入审计守护。
   `Examples/toolbox` 是社区工具示例：声明 `ui = ["iframe"]`，Python 侧空实现，
   页面由 `static/` 承载，宿主在 `/tools/pzhutools/toolbox/` 提供并加 CSP 沙箱
   （见 6.3）。`Examples/hello` 是最小示例，`pzhutools-tool-template/` 可直接复制
   为工具起点；`pzhutools dev <dir>` 提供热重载、临时数据库与终端堆栈（P1.5）。
-  已安装的社区工具放 `data/tools/<工具名>/`，`serve` 与内置目录一起扫描。
+  已安装的社区工具放 `data/tools/<工具名>/`，`serve` 与内置目录一起扫描；
+  考试倒计时是社区工具 `cellman14/exam-countdown`（`data/tools/exam-countdown/`），
+  提供首页卡片、手动考试与考前提醒，不再作为内置工具分发。
   旧 `App/Plugin/` 插件运行时仍保留，面板继续可用；新功能一律写工具，
   不再新增插件。
 - Shell（P0.6）已完成：`App/Shell/App.py` 是唯一的 Flask 应用工厂，
@@ -78,7 +80,7 @@ Capabilities accounts · data · http · storage · jobs · notify · ui
   ↓
 Kernel       config · log · sqlite · clock · atomic-write
   ↓
-Adapters     chaoxing · jwci · zx · pzhunews
+Adapters     chaoxing · jwci · zx · pzhunews · dormitory
 ```
 
 依赖只能向下。工具只能看到 Runtime 递过来的 `Context`。
@@ -94,16 +96,16 @@ Adapters     chaoxing · jwci · zx · pzhunews
 - `Tools` 只通过 `Context` 使用平台能力，不导入 `Capabilities` 内部实现，不导入 `Adapters`。
 - `Shell` 可以调用 `Runtime` 与 `Capabilities`，但不直接调用 `Adapters`。
 - 工具之间禁止互相导入。
-- 渠道名（`chaoxing`、`jwci`、`zx`、`pzhunews`）不得出现在 `Kernel` 中。
+- 渠道名（`chaoxing`、`jwci`、`zx`、`pzhunews`、`dormitory`）不得出现在 `Kernel` 中。
 
 ### 目录约定
 
 - `App/Kernel/` — 配置、日志、SQLite、时钟、原子写
-- `App/Adapters/` — 四个上游适配库
+- `App/Adapters/` — 五个上游适配库（chaoxing / jwci / zx / pzhunews / dormitory）
 - `App/Capabilities/` — 七个能力
 - `App/Runtime/` — 加载、权限、隔离、调度
 - `App/Shell/` — Flask 入口、HTTP 路由、CLI
-- `App/BuiltinTools/` — 随宿主分发的六个内置工具（timetable / tasks / inbox / news / links / countdown）
+- `App/BuiltinTools/` — 随宿主分发的五个内置工具（timetable / tasks / inbox / news / links）
 - `Examples/` — 示例工具，受测试保护；`hello` 是最小可运行示例，`toolbox` 是 iframe 社区工具示例
 - `pzhutools-tool-template/` — 工具模板仓库根，含 smoke test 与 CI
 - `Tests/` — 测试
@@ -192,7 +194,10 @@ ui = ["page"]              # page / card / settings / iframe
   卡片消失。卡片与常规页面共用构造器与 `GET /api/tools/<id>/page/card`，
   卡片里的动作由宿主调用并重取卡片。
 - 工具箱只提供开关与状态，不提供工具页面入口。工具内容由宿主在对应接入点
-  呈现，当前接入点是首页卡片；页面路由保留给宿主调用，不要在前端另加入口。
+  呈现：首页卡片，以及宿主的独立接入页（侧边栏「校内导航」消费 links 的
+  Schema 页面；「格式转换」用沙箱 iframe 承载社区插件 `pzhutools/toolbox`，
+  未启用时隐藏入口、直接访问引导到工具箱）；页面路由保留给宿主调用，
+  不要在工具箱里另加入口。
 - `ui = ["iframe"]` 的工具用自带页面：`static/index.html` 是入口，宿主挂到
   `GET /tools/<作者>/<工具>/<路径>`，响应带 CSP `sandbox`（没有
   `allow-same-origin`），页面读不到宿主 API、Cookie 与存储。只服务 `static/`

@@ -11,6 +11,7 @@ a = Analysis(
     hiddenimports=[
         "Kernel.Clock",
         "Adapters.chaoxing.Src.Boot.ChaoxingBoot",
+        "Adapters.dormitory.Src.Boot.DormitoryBoot",
         "Adapters.jwci.Src.Boot.JwciBoot",
         "Adapters.pzhunews.Src.Boot.PzhuNewsBoot",
         "Adapters.zx.Src.Boot.ZxBoot",
