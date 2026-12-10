@@ -15,8 +15,8 @@ PZHUtools 应用根：本地 Flask 看板、上游适配、账号与数据能力
   `AuthRequired`/`UpstreamError`/`ConfigError`/`PluginError`/`MigrationError`）、
   `network/`（`Http` 会话工厂、`Origin` 本机校验，待 P0.6 迁出）。
   不认识任何渠道与业务。
-- `Adapters/`：四个上游库 `chaoxing`、`jwci`、`zx`、`pzhunews`，每个只经
-  `Src/Boot/*Boot.py` 对外暴露；库内部模块对外冻结。
+- `Adapters/`：五个上游库 `chaoxing`、`jwci`、`zx`、`pzhunews`、`dormitory`，
+  每个只经 `Src/Boot/*Boot.py` 对外暴露；库内部模块对外冻结。
 - `Capabilities/Accounts/`：`models/`（`Account`、`CredentialSlot`/`CredentialState`）、
   `storage/`（`Vault`、`CookieStore`、`Dpapi`、`DpapiStore`）、
   `session/`（`SessionRegistry`）、`providers/`（学习通扫码/账密、教务账密、

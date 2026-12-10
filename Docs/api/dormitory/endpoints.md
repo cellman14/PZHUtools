@@ -55,12 +55,12 @@
 
 | 字段 | 示例 | 映射到 `News` |
 |---|---|---|
-| `Id` | `2989` | `id`（建议加源前缀 `dormitory:`） |
+| `Id` | `2989` | `native_id`；归档 `id` 为 `<channel>:<Id>`，如 `dorm-notice:2989` |
 | `NewsTitle` | 学生社区第11周情况通报 | `title` |
 | `NewsFrom` | `陈红` | `department` |
 | `InputUser` | `陈红` | 同上，可选 |
 | `InputDate` | `2026-11-24T00:00:00` | `published_at`（ISO，可直接用） |
-| `PNodeNum` | `00980901` | `channel`（建议加源前缀） |
+| `PNodeNum` | `00980901` | 对应频道键 `dorm-notice` |
 | `Content` | `<p class="MsoNormal">...` | `summary`（须去 HTML 标签） |
 | `NewsPic` | `""` | 图片 URL，常为空 |
 | `ClickBate` | `2` | 阅读数（平台不消费） |
@@ -68,7 +68,8 @@
 | `SystemId` | `98cfaadd-...` | 系统内部 ID |
 
 - **列表项已含完整正文 `Content`**，无需逐条抓详情。
-- 实测各频道条数：通知公告 134、安全通报 118、公示 217、公寓生活 104。
+- 实测各频道条数：通知公告 134、新闻动态 52、安全通报 118、社区文化 108、
+  公示 217、社区生活 104。
 
 ## 2. 公告详情（GetNewsInfo）
 
@@ -113,15 +114,16 @@
 
 可作为频道清单的权威来源；「用户登录」项不属公开公告，抓取时忽略。
 
-## 4. 图片接口（当前失败）
+## 4. 图片接口
 
 | APIName | NodeNum | 实测结果 |
 |---|---|---|
-| `GetNewsListPic` | `00980906` | `errorCode:0`、`errorMsg:"可为空的对象必须具有一个值。"`、`items:null` |
-| `GetPictureMList` | `00980907` | 同上 |
+| `GetNewsListPic` | `00980902` | 85 条（比 `GetNewsList` 少 23 条） |
+| `GetNewsListPic` | `00980906` | 47 条（比 `GetNewsList` 少 5 条） |
+| `GetPictureMList` | `00980907` | 当前无可用数据 |
 
-前端首页仍会调用它们，但当前没有可用数据。不要依赖；图片可从公告的 `NewsPic`
-字段取。上游修复后需回来更新本节。
+`GetNewsListPic` 只返回带图条目，数量少于 `GetNewsList`；归档要完整列表时
+用 `GetNewsList`。`GetPictureMList` 前端仍会调用，但当前不接入。
 
 ## 5. 前端页面与参数加密（仅供理解，抓取不需要）
 
@@ -144,14 +146,14 @@
 | 网络 | 内网 IP，仅校园网可达；不可达时按连接失败处理 |
 | 批量 | 建议一次提交多个请求对象，减少连接 |
 | 分页 | `PageIndex` 从 1 开始；`TotalPages` 为 0 或 items 为空即结束 |
-| 去重键 | 建议 `(源, 频道, Id)`，即 `dormitory:<NodeNum>:<Id>` |
+| 去重键 | `(频道, Id)`；`news.id = <dorm-channel>:<Id>`，如 `dorm-notice:2989` |
 | 错误 | `errorCode != 1` → 本次抓取失败，记录 `errorMsg`，不写入归档 |
-| 正文清洗 | 复用 `App/Adapters/pzhunews/html_content.py`；正文是 `MsoNormal` HTML |
+| 正文清洗 | 标准库 `HTMLParser` 抽纯文本；正文是 `MsoNormal` HTML |
 | 限速 | 沿用 `pzhunews` 客户端的串行 + 限速 + 熔断，不并发压测校内系统 |
 
 ## 7. 未确认项
 
-- `00980902` 公寓文化、`00980906` 轮播图、`00980907` banner 的实际数据量未取到
-  （后两者接口当前失败）。
+- `00980907` 二级 banner 的数据形态未确认，`GetPictureMList` 当前无可取数据。
 - `GetWebMenu` 中「用户登录」指向 `../Sys/UserLogin.aspx`，本项目不接入。
-- 尚未实现适配器；本源并入 `ctx.data.news` 需先改造 `NewsSource.py` 为多源结构。
+- 适配器落地在 `App/Adapters/dormitory/`，六个栏目已并入 `ctx.data.news`；
+  详情页与附件接口未接入，需要正文时打开 `newsDetail.html` 链接。

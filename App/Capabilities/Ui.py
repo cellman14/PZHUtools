@@ -107,13 +107,10 @@ class UiRegistry:
             return None
 
     def items(self, tool_id: str) -> list[dict]:
-        """已注册页面的 ``[{name, title}]``，按名称排序。"""
+        """已注册页面的 ``[{name, title}]``，按注册顺序返回。"""
         with self._lock:
-            pages = self._pages.get(tool_id, {})
-        return [
-            {"name": page.name, "title": page.title}
-            for page in sorted(pages.values(), key=lambda item: item.name)
-        ]
+            pages = list(self._pages.get(tool_id, {}).values())
+        return [{"name": page.name, "title": page.title} for page in pages]
 
     def action_names(self, tool_id: str) -> list[str]:
         with self._lock:

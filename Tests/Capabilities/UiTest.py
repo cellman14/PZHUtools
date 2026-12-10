@@ -191,6 +191,17 @@ class RegistrationGateTest(unittest.TestCase):
         self.assertEqual(registry.items("tester/one"), [])
         self.assertEqual(len(registry.items("tester/two")), 1)
 
+    def test_pages_list_keeps_registration_order(self):
+        registry = UiRegistry()
+        ui = _ui(registry=registry)
+        ui.register_page("manage", title="管理", render=lambda ctx: {})
+        ui.register_page("index", title="常用", render=lambda ctx: {})
+        ui.register_page("academic", title="教务", render=lambda ctx: {})
+        self.assertEqual(
+            [item["name"] for item in registry.items("tester/ui")],
+            ["manage", "index", "academic"],
+        )
+
     def test_action_ids_are_unique(self):
         registry = UiRegistry()
         ui = _ui(registry=registry)

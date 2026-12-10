@@ -87,7 +87,7 @@ class ManifestConsistencyTest(unittest.TestCase):
         entries = [path for path in tools_dir.iterdir() if path.is_dir()]
         self.assertEqual(
             sorted(path.name for path in entries),
-            ["countdown", "inbox", "links", "news", "tasks", "timetable"],
+            ["inbox", "links", "news", "tasks", "timetable"],
         )
         for directory in entries:
             tool = self._read(directory)["tool"]

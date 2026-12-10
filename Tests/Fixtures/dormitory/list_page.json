@@ -1,0 +1,47 @@
+{
+  "errorCode": 1,
+  "errorMsg": null,
+  "items": {
+    "dorm-notice": {
+      "CurrentPage": 1,
+      "TotalPages": 7,
+      "TotalItems": 134,
+      "ItemsPerPage": 20,
+      "NodeName": "通知公告",
+      "Items": [
+        {
+          "Id": 9001,
+          "NewsTitle": "合成社区通知",
+          "NewsPic": "",
+          "NewsFrom": "陈红",
+          "Content": "<p>第一段</p><p>2026 年 12 月 9 日检查。</p>",
+          "ClickBate": 3,
+          "IsTop": "0",
+          "InputUser": "tester",
+          "InputDate": "2026-12-08T00:00:00",
+          "PNodeNum": "00980901",
+          "SystemId": "00000000-0000-0000-0000-000000000001"
+        },
+        {
+          "Id": 9002,
+          "NewsTitle": "关于 &amp; 卫生检查的通知",
+          "NewsPic": "",
+          "NewsFrom": "李老师",
+          "Content": "<style>.x{color:red}</style><table><tr><td>寝室</td><td>分数</td></tr></table><script>alert(1)</script>",
+          "ClickBate": 0,
+          "IsTop": "0",
+          "InputUser": "tester",
+          "InputDate": "",
+          "PNodeNum": "00980901",
+          "SystemId": "00000000-0000-0000-0000-000000000002"
+        },
+        {
+          "Id": "",
+          "NewsTitle": "没有 Id 的坏条目",
+          "Content": "",
+          "InputDate": "2026-12-01T00:00:00"
+        }
+      ]
+    }
+  }
+}

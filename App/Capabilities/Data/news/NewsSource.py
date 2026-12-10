@@ -1,7 +1,7 @@
-"""公告源：pzhunews 适配器的能力化封装。
+"""公告源：pzhunews 与 dormitory 两个适配器的能力化封装。
 
-频道清单来自适配器 Boot（``CHANNEL_SPECS``），条目来自 SQLite 归档——
-能力层不在这里发网络请求，刷新由后台任务写入归档后再读。
+频道清单来自两个适配器 Boot 的 ``CHANNEL_SPECS``；条目来自 SQLite 归档——
+能力层不在这里发网络请求，刷新由 ``NewsRefresh`` 写入归档后再读。
 
 公告是 L0 数据，不需要登录，因此本类不持有 vault。
 """
@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from Models import News
 
-from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import CHANNEL_SPECS
+from Adapters.dormitory.Src.Boot.DormitoryBoot import (
+    CHANNEL_SPECS as DORM_CHANNEL_SPECS,
+)
+from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (
+    CHANNEL_SPECS as PZHU_CHANNEL_SPECS,
+)
 from Capabilities.Data.Archive import Archive
 
+CHANNEL_SPECS: tuple[dict[str, str], ...] = PZHU_CHANNEL_SPECS + DORM_CHANNEL_SPECS
 _CHANNELS: dict[str, dict[str, str]] = {spec["key"]: dict(spec) for spec in CHANNEL_SPECS}
 
 
@@ -23,7 +29,7 @@ def _opt_str(value: object) -> str | None:
 class NewsSource:
     """校园公告的只读入口。"""
 
-    key = "pzhunews"
+    key = "news"
     label = "校园公告"
 
     def __init__(self, archive: Archive) -> None:
@@ -55,4 +61,4 @@ class NewsSource:
         ]
 
 
-__all__ = ["NewsSource"]
+__all__ = ["CHANNEL_SPECS", "NewsSource"]

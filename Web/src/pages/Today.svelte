@@ -87,7 +87,7 @@
     (tool) => tool.state === 'enabled' && (tool.pages ?? []).some((page) => page.name === 'card'),
   );
   $: if (demoMode) {
-    cards = [{ id: 'pzhutools/countdown', title: '考试倒计时', schema: demoCountdownCard }];
+    cards = [{ id: 'cellman14/exam-countdown', title: '考试倒计时', schema: demoCountdownCard }];
     cardsKey = 'demo';
   } else {
     void syncCards(cardTools);

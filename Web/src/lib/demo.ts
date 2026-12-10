@@ -144,9 +144,10 @@ export const demoTools: ToolRecord[] = [
     pages: [{ name: 'index', title: '校园公告' }],
   },
   {
-    id: 'pzhutools/countdown', name: '考试倒计时', version: '1.0.0', api: 1, state: 'enabled',
-    summary: '最近一场考试倒计时与全部待考安排',
-    capabilities: { data: ['exam', 'schedule'], ui: ['page', 'card'] },
+    id: 'cellman14/exam-countdown', name: '考试倒计时', version: '0.2.0', api: 1, state: 'enabled',
+    source: 'community',
+    summary: '智行考务 + 教务考试安排 + 手动考试统一倒计时，首页卡片，考前提醒',
+    capabilities: { data: ['schedule', 'exam'], storage: ['kv'], jobs: true, notify: true, ui: ['page', 'card'] },
     pages: [{ name: 'index', title: '考试倒计时' }, { name: 'card', title: '考试倒计时' }],
   },
 ];

@@ -1,4 +1,4 @@
-"""六个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
+"""五个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
 from __future__ import annotations
 
 import ast
@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +15,7 @@ APP = ROOT / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Models import Exam, Message, News, Schedule, Todo  # noqa: E402
+from Models import Message, News, Schedule, Todo  # noqa: E402
 from Runtime.Toolbox import build_toolbox  # noqa: E402
 
 FORBIDDEN_IMPORTS = {
@@ -111,63 +111,13 @@ class FakeData:
                     "course": "高等数学",
                     "room": "A101",
                 },
-                {
-                    "week": 2,
-                    "day_index": (today + timedelta(days=3)).isoweekday(),
-                    "date": (today + timedelta(days=3)).isoformat(),
-                    "time": "09:00-11:00",
-                    "course": "高等数学",
-                    "room": "A101",
-                    "type_name": "考务类",
-                },
-                {
-                    "week": 2,
-                    "day_index": (today + timedelta(days=4)).isoweekday(),
-                    "date": (today + timedelta(days=4)).isoformat(),
-                    "time": "15:00-16:59",
-                    "course": "线性代数 · 李老师",
-                    "room": "B203",
-                    "type_name": "考务类",
-                },
             ],
             daily=[],
             reason=None,
         )
-        self._exams = [
-            Exam(
-                id="e1",
-                course="高等数学",
-                date=(today + timedelta(days=3)).isoformat(),
-                start="09:00",
-                end="11:00",
-                room="A101",
-                seat="12",
-            ),
-            Exam(
-                id="e2",
-                course="大学物理",
-                date=(today + timedelta(days=5)).isoformat(),
-                start="14:00",
-                end="16:00",
-                room="B202",
-                seat="",
-            ),
-            Exam(
-                id="e3",
-                course="已结束的考试",
-                date=(today - timedelta(days=1)).isoformat(),
-                start="09:00",
-                end="11:00",
-                room="C303",
-                seat="",
-            ),
-        ]
 
     def todos(self, include_done: bool = False) -> list:
         return list(self._todos)
-
-    def exams(self, semester: str | None = None) -> list:
-        return list(self._exams)
 
     def messages(self, since: str | None = None, limit: int = 50) -> list:
         return list(self._messages)[:limit]
@@ -207,93 +157,15 @@ class BuiltinToolsTest(unittest.TestCase):
         for name in [n for n in sys.modules if n.startswith("pzhutools_tool_")]:
             sys.modules.pop(name, None)
 
-    def test_all_six_builtins_are_enabled(self):
+    def test_all_five_builtins_are_enabled(self):
         states = {item["id"]: item["state"] for item in self.toolbox.runtime.report()}
         self.assertEqual(states, {
-            "pzhutools/countdown": "enabled",
             "pzhutools/inbox": "enabled",
             "pzhutools/links": "enabled",
             "pzhutools/news": "enabled",
             "pzhutools/tasks": "enabled",
             "pzhutools/timetable": "enabled",
         })
-
-    def test_countdown_merges_sources_and_dedupes(self):
-        tool_id = "pzhutools/countdown"
-        page = self.toolbox.runtime.invoke_page(tool_id, "index")
-        stats = {b["label"]: b["value"] for b in page["blocks"] if b["type"] == "stat"}
-        self.assertEqual(stats, {"待考": "3 场"})
-        nearest_start = datetime.combine(
-            _today() + timedelta(days=3), time(9, 0)
-        ).astimezone().isoformat()
-        ticker = next(b for b in page["blocks"] if b["type"] == "countdown")
-        self.assertEqual(ticker["label"], "距离最近考试")
-        self.assertEqual(ticker["target"], nearest_start)
-        items = next(b for b in page["blocks"] if b["type"] == "list")["items"]
-        self.assertEqual(
-            [item["title"] for item in items],
-            ["高等数学", "线性代数", "大学物理"],
-        )
-        self.assertEqual(items[0]["meta"], "3 天后")
-        self.assertEqual(items[1]["meta"], "4 天后")
-        self.assertIn("12 号座", items[0]["subtitle"])
-
-        card = self.toolbox.runtime.invoke_page(tool_id, "card")
-        self.assertEqual([block["type"] for block in card["blocks"]], ["list", "countdown"])
-        ticker = next(b for b in card["blocks"] if b["type"] == "countdown")
-        self.assertEqual(ticker["label"], "距离考试")
-        self.assertEqual(ticker["target"], nearest_start)
-        nearest = next(b for b in card["blocks"] if b["type"] == "list")["items"][0]
-        self.assertEqual(nearest["title"], "高等数学")
-        self.assertEqual(nearest["meta"], "1/3 场 · 点击选择")
-        self.assertTrue(nearest["action"].startswith("item-"))
-        self.assertIn("B203", "".join(
-            item["subtitle"] for b in page["blocks"]
-            if b["type"] == "list" for item in b["items"] if item["title"] == "线性代数"
-        ))
-
-    def test_countdown_card_selection_box(self):
-        tool_id = "pzhutools/countdown"
-
-        def blocks():
-            return self.toolbox.runtime.invoke_page(tool_id, "card")["blocks"]
-
-        def listed():
-            return next(b for b in blocks() if b["type"] == "list")["items"]
-
-        def target():
-            return next(b for b in blocks() if b["type"] == "countdown")["target"]
-
-        starts = [
-            datetime.combine(_today() + timedelta(days=3), time(9, 0)).astimezone().isoformat(),
-            datetime.combine(_today() + timedelta(days=4), time(15, 0)).astimezone().isoformat(),
-        ]
-        folded = listed()[0]
-        self.assertEqual(folded["title"], "高等数学")
-        self.assertEqual(folded["meta"], "1/3 场 · 点击选择")
-        self.assertEqual(
-            self.toolbox.runtime.invoke_action(tool_id, folded["action"]),
-            {"reload": True},
-        )
-        opened = listed()
-        self.assertEqual(
-            [(item["title"], item["meta"]) for item in opened],
-            [("高等数学", "已选"), ("线性代数", "4 天后"), ("大学物理", "5 天后")],
-        )
-        self.assertEqual(
-            self.toolbox.runtime.invoke_action(tool_id, opened[1]["action"]),
-            {"reload": True},
-        )
-        chosen = listed()
-        self.assertEqual(len(chosen), 1)
-        self.assertEqual(chosen[0]["title"], "线性代数")
-        self.assertEqual(chosen[0]["meta"], "2/3 场 · 点击选择")
-        self.assertEqual(target(), starts[1])
-        self.toolbox.runtime.invoke_action(tool_id, chosen[0]["action"])
-        self.assertEqual(len(listed()), 3)
-        self.toolbox.runtime.invoke_action(tool_id, listed()[0]["action"])
-        self.assertEqual(len(listed()), 1)
-        self.assertEqual(target(), starts[0])
 
     def test_timetable_page(self):
         page = self.toolbox.runtime.invoke_page("pzhutools/timetable", "index")
@@ -349,6 +221,15 @@ class BuiltinToolsTest(unittest.TestCase):
         again = self.toolbox.runtime.invoke_page(tool_id, "index")
         stats = {b["label"]: b["value"] for b in again["blocks"] if b["type"] == "stat"}
         self.assertEqual(stats["条目"], "2")
+
+    def test_links_pages_keep_author_order(self):
+        report = {item["id"]: item for item in self.toolbox.runtime.report()}
+        pages = report["pzhutools/links"]["pages"]
+        self.assertEqual(
+            [page["name"] for page in pages],
+            ["index", "academic", "departments", "colleges", "manage"],
+        )
+        self.assertEqual(pages[0]["title"], "常用")
 
     def test_links_never_ships_internal_addresses(self):
         tool_id = "pzhutools/links"
@@ -439,7 +320,7 @@ class BuiltinToolsTest(unittest.TestCase):
 
 
 class ImportAuditTest(unittest.TestCase):
-    """六个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
+    """五个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
 
     def test_no_forbidden_imports(self):
         sources = [path for path in (APP / "BuiltinTools").rglob("*.py")]

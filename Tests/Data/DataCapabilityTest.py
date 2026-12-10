@@ -315,6 +315,24 @@ class DataCapabilityTest(unittest.TestCase):
         self.assertEqual(len(data.news(limit=1)), 1)
         self.assertEqual(data.news(limit=0), [])
 
+    def test_news_accepts_dormitory_channel(self):
+        self.store.upsert_news(
+            [
+                {
+                    "channel": "dorm-notice",
+                    "native_id": "d1",
+                    "title": "社区通知",
+                    "url": "http://example.test/d1",
+                    "published_at": "2026-12-08",
+                }
+            ]
+        )
+
+        rows = self._data().news(channel="dorm-notice")
+
+        self.assertEqual([row.title for row in rows], ["社区通知"])
+        self.assertEqual(rows[0].level, "L0")
+
     def test_news_rejects_unknown_channel(self):
         with self.assertRaises(ValueError):
             self._data().news(channel="unknown")

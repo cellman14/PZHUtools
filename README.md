@@ -133,7 +133,7 @@ Capabilities accounts · data · http · storage · jobs · notify · ui
   ↓
 Kernel       config · log · sqlite · clock · atomic-write
   ↓
-Adapters     chaoxing · jwci · zx · pzhunews
+Adapters     chaoxing · jwci · zx · pzhunews · dormitory
 ```
 
 依赖只能向下。工具只能看到 Runtime 递过来的受控 `Context`，看不到适配器、数据库和凭据。

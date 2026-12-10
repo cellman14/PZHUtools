@@ -1,6 +1,7 @@
-"""公告增量刷新：已知条目去重、分页上限、单频道失败与全失败。
+"""公告增量刷新：两个来源的频道遍历、去重、分页上限与失败降级。
 
-``fetch_list_page`` 被替换成合成分页夹具，不访问网络、不读真实响应。
+``fetch_list_page``（pzhunews）与 ``fetch_dorm_list_page``（学生社区）都被
+替换成合成分页夹具，不访问网络、不读真实响应。
 """
 from __future__ import annotations
 
@@ -15,17 +16,23 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
+from Adapters.dormitory.Src.Boot.DormitoryBoot import (  # noqa: E402
+    CHANNEL_SPECS as DORM_SPECS,
+    DormitoryFetchError,
+)
 from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (  # noqa: E402
-    CHANNEL_SPECS,
+    CHANNEL_SPECS as PZHU_SPECS,
     PzhuFetchError,
 )
 from Capabilities.Data.Archive import Archive  # noqa: E402
-from Capabilities.Data.NewsRefresh import NewsRefresh  # noqa: E402
+from Capabilities.Data.NewsRefresh import CHANNEL_SPECS, NewsRefresh  # noqa: E402
 from Capabilities.Data.RefreshStore import RefreshStore  # noqa: E402
 from Kernel import Sqlite  # noqa: E402
 from Kernel.exceptions import UpstreamError  # noqa: E402
 
-KEYS = tuple(str(spec["key"]) for spec in CHANNEL_SPECS)
+PZHU_KEYS = tuple(str(spec["key"]) for spec in PZHU_SPECS)
+DORM_KEYS = tuple(str(spec["key"]) for spec in DORM_SPECS)
+ALL_KEYS = tuple(str(spec["key"]) for spec in CHANNEL_SPECS)
 
 
 def row(native_id: str, **overrides) -> dict:
@@ -68,12 +75,28 @@ class NewsRefreshTest(unittest.TestCase):
         self.store = RefreshStore(self.db)
         self.archive = Archive(self.db)
 
-    def _run(self, feed: FakeFeed, *, max_pages: int = 2) -> dict:
+    def _run(
+        self,
+        feed: FakeFeed,
+        *,
+        max_pages: int = 2,
+        channels: tuple[dict[str, str], ...] = PZHU_SPECS,
+        dorm_feed: FakeFeed | None = None,
+    ) -> dict:
         with mock.patch(
             "Capabilities.Data.NewsRefresh.fetch_list_page", new=feed
+        ), mock.patch(
+            "Capabilities.Data.NewsRefresh.fetch_dorm_list_page",
+            new=dorm_feed if dorm_feed is not None else FakeFeed(
+                {key: [[]] for key in DORM_KEYS}
+            ),
         ):
             return NewsRefresh(
-                self.store, client=object(), max_pages=max_pages
+                self.store,
+                client=object(),
+                dorm_client=object(),
+                max_pages=max_pages,
+                channels=channels,
             ).run()
 
     def test_incremental_crawl_stops_on_a_known_page(self):
@@ -102,25 +125,31 @@ class NewsRefreshTest(unittest.TestCase):
         feed = FakeFeed(
             {
                 key: [[row(f"{key}-1")], [row(f"{key}-2")], [row(f"{key}-3")]]
-                for key in KEYS
+                for key in PZHU_KEYS
             }
         )
 
         result = self._run(feed, max_pages=2)
 
-        self.assertEqual(result["added"], len(KEYS) * 2)
-        self.assertEqual(len(feed.calls), len(KEYS) * 2)
-        self.assertTrue(all(result["channels"][key]["pages"] == 2 for key in KEYS))
+        self.assertEqual(result["added"], len(PZHU_KEYS) * 2)
+        self.assertEqual(len(feed.calls), len(PZHU_KEYS) * 2)
+        self.assertTrue(
+            all(result["channels"][key]["pages"] == 2 for key in PZHU_KEYS)
+        )
 
     def test_total_pages_stops_before_the_cap(self):
-        feed = FakeFeed({key: [[row(f"{key}-1")], [row(f"{key}-2")]] for key in KEYS},
-                        total_pages=1)
+        feed = FakeFeed(
+            {key: [[row(f"{key}-1")], [row(f"{key}-2")]] for key in PZHU_KEYS},
+            total_pages=1,
+        )
 
         result = self._run(feed)
 
-        self.assertEqual(result["added"], len(KEYS))
-        self.assertEqual(len(feed.calls), len(KEYS))
-        self.assertTrue(all(result["channels"][key]["pages"] == 1 for key in KEYS))
+        self.assertEqual(result["added"], len(PZHU_KEYS))
+        self.assertEqual(len(feed.calls), len(PZHU_KEYS))
+        self.assertTrue(
+            all(result["channels"][key]["pages"] == 1 for key in PZHU_KEYS)
+        )
 
     def test_bad_rows_and_duplicates_are_skipped(self):
         feed = FakeFeed(
@@ -153,7 +182,7 @@ class NewsRefreshTest(unittest.TestCase):
         self.assertEqual(self.store.news_ids("pdyw"), {"p1"})
 
     def test_all_channels_failing_raises_upstream_error(self):
-        feed = FakeFeed({key: PzhuFetchError(f"{key} 挂了") for key in KEYS})
+        feed = FakeFeed({key: PzhuFetchError(f"{key} 挂了") for key in PZHU_KEYS})
 
         with self.assertRaises(UpstreamError):
             self._run(feed)
@@ -173,6 +202,63 @@ class NewsRefreshTest(unittest.TestCase):
         self.assertEqual(stored["title"], "停水通知")
         self.assertEqual(stored["department"], "后勤处")
         self.assertEqual(stored["url"], "https://example.test/b1")
+
+    # ── 学生社区 ──────────────────────────────────────────────────
+    def test_channel_keys_are_unique_across_sources(self):
+        keys = [str(spec["key"]) for spec in CHANNEL_SPECS]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(set(PZHU_KEYS).isdisjoint(DORM_KEYS))
+        self.assertEqual(set(ALL_KEYS), set(PZHU_KEYS) | set(DORM_KEYS))
+
+    def test_default_run_covers_both_sources_with_the_right_fetchers(self):
+        pzhu = FakeFeed({key: [[]] for key in PZHU_KEYS})
+        dorm = FakeFeed({key: [[]] for key in DORM_KEYS})
+
+        result = self._run(
+            pzhu,
+            channels=CHANNEL_SPECS,
+            max_pages=1,
+            dorm_feed=dorm,
+        )
+
+        self.assertEqual(set(result["channels"]), set(ALL_KEYS))
+        self.assertEqual({key for key, _ in pzhu.calls}, set(PZHU_KEYS))
+        self.assertEqual({key for key, _ in dorm.calls}, set(DORM_KEYS))
+
+    def test_dormitory_rows_are_stored_under_their_channel(self):
+        dorm = FakeFeed(
+            {key: [[]] for key in DORM_KEYS}
+            | {"dorm-notice": [[row("d1", title="社区通知")]]}
+        )
+        result = self._run(
+            FakeFeed({key: [[]] for key in PZHU_KEYS}),
+            channels=CHANNEL_SPECS,
+            dorm_feed=dorm,
+        )
+
+        self.assertEqual(result["added"], 1)
+        self.assertEqual(self.store.news_ids("dorm-notice"), {"d1"})
+        self.assertEqual(self.archive.news("dorm-notice")[0]["title"], "社区通知")
+
+    def test_dormitory_failure_does_not_fail_a_healthy_pzhunews_source(self):
+        dorm = FakeFeed(
+            {
+                "dorm-notice": [[row("d1")]],
+                **{
+                    key: DormitoryFetchError(f"{key} 挂了")
+                    for key in DORM_KEYS
+                    if key != "dorm-notice"
+                },
+            }
+        )
+        result = self._run(
+            FakeFeed({key: [[]] for key in PZHU_KEYS}),
+            channels=CHANNEL_SPECS,
+            dorm_feed=dorm,
+        )
+
+        self.assertEqual(result["added"], 1)
+        self.assertIn("error", result["channels"]["dorm-news"])
 
 
 if __name__ == "__main__":

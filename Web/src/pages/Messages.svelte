@@ -11,7 +11,7 @@
   export let onNotify: (text: string) => void = () => {};
 
   const CHANNEL_LABELS: Record<string, string> = {
-    board: '公告栏', pdyw: '攀大要闻', tzgg: '通知公告',
+    board: '公告栏', pdyw: '攀大要闻', tzgg: '通知公告', dorm: '学生社区',
   };
   const FILTERS = [
     { key: 'all', label: '全部' },
@@ -19,8 +19,9 @@
     { key: 'board', label: '公告栏' },
     { key: 'pdyw', label: '攀大要闻' },
     { key: 'tzgg', label: '通知公告' },
+    { key: 'dorm', label: '学生社区' },
   ];
-  const KIND_ORDER: Record<string, number> = { chaoxing: 0, board: 1, pdyw: 2, tzgg: 3 };
+  const KIND_ORDER: Record<string, number> = { chaoxing: 0, board: 1, pdyw: 2, tzgg: 3, dorm: 4 };
 
   let source = 'all';
   let selected: string | null = null;
@@ -45,7 +46,9 @@
       level: m.level, kind: 'chaoxing', tag: '学习通', origin: m.sender, url: m.url,
     })),
     ...news.map((n): Row => {
-      const kind = n.channel in CHANNEL_LABELS ? n.channel : 'board';
+      const kind = n.channel in CHANNEL_LABELS
+        ? n.channel
+        : n.channel.startsWith('dorm-') ? 'dorm' : 'board';
       return {
         id: n.id, title: n.title, summary: n.summary, time: n.published_at, unread: false,
         level: n.level, kind, tag: CHANNEL_LABELS[kind], origin: n.department ?? '', url: n.url,

@@ -23,8 +23,8 @@
 - 所有 APIName 走同一个端点，用请求数组里的 `ReqName` 区分返回对象。
 - `GetNewsList` 的列表项**已包含完整正文 `Content`**（HTML），无需逐条抓详情；
   `GetNewsInfo` 只在需要上下篇、附件元信息时才调用。
-- 正文是 Word 粘贴的 HTML（`MsoNormal` 段落 + `<span>`），可复用
-  `App/Adapters/pzhunews/html_content.py` 的清洗逻辑。
+- 正文是 Word 粘贴的 HTML（`MsoNormal` 段落 + `<span>`）；适配器用标准库
+  `HTMLParser` 抽纯文本摘要，不依赖 `pzhunews` 的内部模块。
 - `InputDate` 是完整 ISO 字符串（`2026-11-24T00:00:00`），不像 `campus/` 列表只有
   `MM/DD`，无需推断年份。
 
@@ -37,8 +37,8 @@
 | 00980903 | 安全通报 | 菜单显示名「社区安全通报」 |
 | 00980904 | 公示 | 菜单显示名「公示区」 |
 | 00980905 | 公寓生活 | 菜单显示名「社区生活」 |
-| 00980906 | 新闻图片轮播 | 实测 `GetNewsListPic` 返回失败 |
-| 00980907 | 二级 banner | 实测 `GetPictureMList` 返回失败 |
+| 00980906 | 新闻动态 | 首页脚本称「新闻图片轮播」；`GetNewsList` 可取 52 条 |
+| 00980907 | 二级 banner | `GetPictureMList` 当前无可用数据，不接入 |
 
 菜单（`GetWebMenu`，`NodeNum="公寓外网菜单"`）给出了 00980901/02/03/04/05
 五个频道的展示名与入口 `newslist.html?PNodeNum=<NodeNum>`，可作为频道清单的
@@ -67,10 +67,10 @@
 
 ## 与其它数据源的区别
 
-- 与 `campus/` 一样属于公开 L0 公告，可并入 `ctx.data.news(channel=...)`；
+- 与 `campus/` 一样属于公开 L0 公告，已并入 `ctx.data.news(channel=...)`；
   区别是 JSON RPC 而非 HTML 解析，且在内网。
-- 现有 `App/Capabilities/Data/news/NewsSource.py` 写死单源
-  （`key = "pzhunews"`，频道来自 `PzhuNewsBoot.CHANNEL_SPECS`）。
-  并入本源需做能力层多源改造，频道键要带源前缀（如 `dormitory:00980901`），
-  避免与官网频道 ID 冲突。
-- 尚未实现适配器；端点细节见 [`endpoints.md`](endpoints.md)。
+- 适配器在 `App/Adapters/dormitory/`，频道键带 `dorm-` 前缀：
+  `dorm-notice`、`dorm-news`、`dorm-safety`、`dorm-culture`、
+  `dorm-publicity`、`dorm-life`。`NewsSource` 汇总两个来源的频道，
+  `NewsRefresh` 每 2 小时增量抓取并写入 `news` 表。
+- 端点细节见 [`endpoints.md`](endpoints.md)。

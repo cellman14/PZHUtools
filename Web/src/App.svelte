@@ -7,6 +7,8 @@
   import SchedulePage from './pages/Schedule.svelte';
   import TasksPage from './pages/Tasks.svelte';
   import MessagesPage from './pages/Messages.svelte';
+  import LinksPage from './pages/Links.svelte';
+  import ConvertPage from './pages/Convert.svelte';
   import ToolsPage from './pages/Tools.svelte';
   import StudyPage from './pages/Study.svelte';
   import SettingsPage from './pages/Settings.svelte';
@@ -22,11 +24,15 @@
   import { readMap, writeMap } from './lib/store';
 
   const PAGES: Record<string, string> = {
-    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', tools: '工具箱', study: '学习统计', settings: '设置',
+    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', links: '校内导航',
+    convert: '格式转换', tools: '工具箱', study: '学习统计', settings: '设置',
   };
   const PAGE_ICONS: Record<string, string> = {
-    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', tools: 'tools', study: 'chart', settings: 'settings',
+    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', links: 'pin',
+    convert: 'convert', tools: 'tools', study: 'chart', settings: 'settings',
   };
+  const TABS = ['today', 'schedule', 'tasks', 'messages', 'tools'];
+  const CONVERT_TOOL = 'pzhutools/toolbox';
   const demo = new URLSearchParams(location.search).has('demo');
 
   function savedMode(): 'system' | 'light' | 'dark' {
@@ -71,6 +77,7 @@
   let collapsed = savedCollapsed();
   let toastId = 0;
 
+  $: convertVisible = convertAvailable(tools);
   $: messagesView = messages.map((m) => (m.unread && read[m.id] ? { ...m, unread: false } : m));
   $: unreadCount = messagesView.filter((m) => m.unread).length;
   $: openTodos = todos.filter((t) => !done[t.id]);
@@ -159,9 +166,15 @@
     notify('全部标为已读');
   }
 
+  function convertAvailable(toolList: ToolRecord[]): boolean {
+    return demo || toolList.some((tool) => tool.id === CONVERT_TOOL
+      && tool.state === 'enabled' && (tool.capabilities?.ui ?? []).includes('iframe'));
+  }
+
   function buildPalette(query: string, courseList: Course[], toolList: ToolRecord[]): Array<{ label: string; hint: string; icon: string; act: () => void }> {
+    const convert = convertAvailable(toolList);
     const items: Array<{ label: string; hint: string; icon: string; act: () => void }> =
-      Object.keys(PAGES).map((key) => ({
+      Object.keys(PAGES).filter((key) => key !== 'convert' || convert).map((key) => ({
         label: PAGES[key], hint: '页面', icon: PAGE_ICONS[key], act: () => go(key),
       }));
     courseList.forEach((course) => items.push({
@@ -353,7 +366,16 @@
       <button class="nav-item" aria-current={page === 'study' ? 'page' : undefined} on:click={() => go('study')}>
         <Icon name="chart" />学习统计
       </button>
+      <p class="nav-label">校园</p>
+      <button class="nav-item" aria-current={page === 'links' ? 'page' : undefined} on:click={() => go('links')}>
+        <Icon name="pin" />校内导航
+      </button>
       <p class="nav-label">平台</p>
+      {#if convertVisible}
+        <button class="nav-item" aria-current={page === 'convert' ? 'page' : undefined} on:click={() => go('convert')}>
+          <Icon name="convert" />格式转换
+        </button>
+      {/if}
       <button class="nav-item" aria-current={page === 'tools' ? 'page' : undefined} on:click={() => go('tools')}>
         <Icon name="tools" />工具箱{#if tools.length || status?.tools}<span class="nav-badge quiet">{tools.length || status?.tools}</span>{/if}
       </button>
@@ -415,6 +437,10 @@
         <TasksPage {todos} {done} onToggle={toggleTodo} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
       {:else if page === 'messages'}
         <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} onNotify={notify} />
+      {:else if page === 'links'}
+        <LinksPage {tools} onGo={go} onNotify={notify} />
+      {:else if page === 'convert'}
+        <ConvertPage {tools} demoMode={demo} onGo={go} onReload={refreshTools} />
       {:else if page === 'tools'}
         <ToolsPage {tools} {status} onNotify={notify} onReload={refreshTools} />
       {:else if page === 'study'}
@@ -426,7 +452,7 @@
   </div>
 
   <nav class="tabbar" aria-label="移动端导航">
-    {#each Object.keys(PAGES).slice(0, 5) as key}
+    {#each TABS as key}
       <button class="tab" aria-current={page === key ? 'page' : undefined} on:click={() => go(key)}>
         <Icon name={PAGE_ICONS[key]} />{PAGES[key]}
       </button>

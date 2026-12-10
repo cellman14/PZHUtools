@@ -29,7 +29,7 @@ if str(APP) not in sys.path:
 
 import Tests.support as support  # noqa: E402
 
-ADAPTER_PACKAGES = {"chaoxing", "jwci", "pzhunews", "zx"}
+ADAPTER_PACKAGES = {"chaoxing", "dormitory", "jwci", "pzhunews", "zx"}
 PLUGIN_ROOT = APP / "Plugin"
 BUILTIN_ROOT = APP / "BuiltinTools"
 APP_LAYERS = {"Kernel", "Adapters", "Capabilities", "Runtime", "Plugin", "BuiltinTools", "Shell", "App", "Main"}
@@ -95,7 +95,7 @@ class DependencyDirectionTest(unittest.TestCase):
 
     def test_kernel_contains_no_channel_names(self):
         """渠道名只属于 Adapters；Kernel 不感知任何上游。"""
-        pattern = re.compile(r"\b(chaoxing|jwci|pzhunews|zx)\b", re.IGNORECASE)
+        pattern = re.compile(r"\b(chaoxing|dormitory|jwci|pzhunews|zx)\b", re.IGNORECASE)
         offenders = []
         for path in _py_files(APP / "Kernel"):
             text = path.read_text(encoding="utf-8")
@@ -219,7 +219,7 @@ class PluginIsolationTest(unittest.TestCase):
 
 class AdapterBoundaryTest(unittest.TestCase):
     def test_capabilities_call_every_adapter_through_boot(self):
-        """能力层必须经 Boot 使用全部四个适配器，不能绕过入站面。"""
+        """能力层必须经 Boot 使用全部适配器，不能绕过入站面。"""
         used: dict[str, set[str]] = {}
         for path in _py_files(APP / "Capabilities"):
             for root in _imported_roots(path):

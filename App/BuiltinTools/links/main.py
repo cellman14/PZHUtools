@@ -194,7 +194,6 @@ def _make_page(group: str, intro: str):
             blocks.append(ctx.ui.list(items))
         else:
             blocks.append(ctx.ui.text("没有匹配的入口。可以清除筛选，或在「自定义管理」页添加。"))
-        blocks.append(ctx.ui.text("其他分类、自定义管理：从工具卡片进入对应页面。"))
         return ctx.ui.page(blocks)
 
     render.__name__ = f"render_{group}"
@@ -276,7 +275,7 @@ def _render_manage(ctx) -> dict:
 
 def setup(ctx) -> None:
     """注册校内导航的分类页与自定义管理页。"""
-    ctx.ui.register_page("index", title="常用", render=_make_page("常用", "学习、教务与资讯的高频入口，点击整行即可在新标签页打开。"))
+    ctx.ui.register_page("index", title="常用", render=_make_page("常用", "学习、教务与资讯的高频入口，点击名称即可在新标签页打开。"))
     ctx.ui.register_page("academic", title="教务", render=_make_page("教务", "教务系统中的常用功能入口，大多需要登录后才能查看。"))
     ctx.ui.register_page("departments", title="职能部门", render=_make_page("职能部门", "学校职能部门与直属单位网站，地址来自校方站点清单。"))
     ctx.ui.register_page("colleges", title="学院与平台", render=_make_page("学院与平台", "二级学院与科研平台网站，便于快速发现和访问。"))

@@ -85,6 +85,25 @@ class JwciParserFixtureTest(unittest.TestCase):
         self.assertEqual((first.room, first.seat), ("2-114", "23"))
         self.assertEqual(first.semester, "2026-2027-1")
 
+    def test_exam_schedule_uses_course_name_not_code_column(self):
+        html = """
+        <table id="dataList"><thead><tr>
+          <th>序号</th><th>课程代码</th><th>课程名称</th><th>考试时间</th>
+          <th>考场</th><th>座位号</th><th>考试性质</th>
+        </tr></thead><tbody>
+          <tr><td>1</td><td>202000343</td><td>数学建模</td>
+          <td>2026-12-23 15:00~16:59</td><td>2-114</td><td>23</td><td>期末</td></tr>
+        </tbody></table>
+        """
+        exams = parse_exam_schedule(html, semester="2026-2027-1")
+
+        self.assertEqual(len(exams), 1)
+        exam = exams[0]
+        self.assertEqual(exam.course, "数学建模")
+        self.assertEqual(exam.identifier, "1")
+        self.assertEqual((exam.date, exam.start, exam.end), ("2026-12-23", "15:00", "16:59"))
+        self.assertEqual((exam.room, exam.seat), ("2-114", "23"))
+
     def test_exam_schedule_skips_empty_table(self):
         html = '<table id="dataList"><tr><td colspan="10">未查询到数据</td></tr></table>'
         self.assertEqual(parse_exam_schedule(html), [])

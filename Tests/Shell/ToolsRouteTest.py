@@ -101,9 +101,6 @@ class ToolsRouteTest(unittest.TestCase):
             self.assertEqual([page["name"] for page in items[tool_id]["pages"]], ["index"])
             self.assertTrue(items[tool_id]["pages"][0]["title"])
             self.assertEqual(items[tool_id]["api"], 1)
-        countdown = items["pzhutools/countdown"]
-        self.assertEqual(countdown["state"], "enabled")
-        self.assertEqual([page["name"] for page in countdown["pages"]], ["card", "index"])
 
     def test_every_builtin_page_renders(self):
         for tool_id, page_name in (
@@ -111,8 +108,6 @@ class ToolsRouteTest(unittest.TestCase):
             ("pzhutools/news", "index"),
             ("pzhutools/timetable", "index"),
             ("pzhutools/inbox", "index"),
-            ("pzhutools/countdown", "index"),
-            ("pzhutools/countdown", "card"),
         ):
             response = self.client.get(f"/api/tools/{tool_id}/page/{page_name}")
             self.assertEqual(response.status_code, 200, f"{tool_id}/{page_name}")

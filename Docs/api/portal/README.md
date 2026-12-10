@@ -32,7 +32,8 @@
 - 页面中的「用户登录」链接指向 `Sys/SystemForm/main.htm`，属 `workflow/` L1/L2，
   不因同域而获得任何权限。
 - 附件/资料下载只记录 URL，不下载（与 `campus/` 一致）。
-- 尚未实现适配器；并入 `ctx.data.news` 需先把 `NewsSource.py` 改为多源结构。
+- 尚未实现适配器；`NewsSource.py` 已支持多源，接入时按 `dorm-` 前缀约定新增
+  频道键即可。
 
 ## 端点与字段
 

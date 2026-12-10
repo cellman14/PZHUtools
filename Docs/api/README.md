@@ -48,6 +48,6 @@
 - 教务：`App/Adapters/jwci/`（`Src/Boot/JwciBoot.py`）
 - 智行：`App/Adapters/zx/`（`Src/Boot/ZxBoot.py`）
 - 公告：`App/Adapters/pzhunews/`（`Src/Boot/PzhuNewsBoot.py`）
-- 公寓外网：尚无适配器，文档见 [`dormitory/`](dormitory/README.md)
+- 公寓外网：`App/Adapters/dormitory/`（`Src/Boot/DormitoryBoot.py`），文档见 [`dormitory/`](dormitory/README.md)
 - 学工办公平台：尚无适配器，文档见 [`workflow/`](workflow/README.md)；登录后数据属 L1，接入需设计评审
 - 学工门户群 / VSB 站点群：尚无独立适配器，文档见 [`portal/`](portal/README.md)、[`vsb-sites/`](vsb-sites/README.md)；站点全景与连通性校验见 [`../Reference/校方站点清单.md`](../Reference/校方站点清单.md)

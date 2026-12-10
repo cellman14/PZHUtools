@@ -77,17 +77,42 @@ def _time(text: str) -> str:
     return f"{hour:02d}:{minute:02d}"
 
 
+def _match_headers(headers: list[str]) -> dict[str, int]:
+    """按表头逐字段定列：整词匹配优先，再按关键词从具体到宽泛包含匹配。
+
+    逐关键词尝试而不是逐表头尝试，避免「课程」这类宽泛关键词先命中
+    「课程代码」，「课程名称」反而选不中。
+    """
+    found: dict[str, int] = {}
+    used: set[int] = set()
+    for exact in (True, False):
+        for field, keywords in _FIELDS:
+            if field in found:
+                continue
+            for word in keywords:
+                index = next(
+                    (
+                        position
+                        for position, text in enumerate(headers)
+                        if position not in used
+                        and (text == word if exact else word in text)
+                    ),
+                    None,
+                )
+                if index is not None:
+                    found[field] = index
+                    used.add(index)
+                    break
+    return found
+
+
 def _columns(table) -> dict[str, int]:
     """从表头反推列下标；只有考试相关列齐全时才采用。"""
     for row in table.find_all("tr"):
         headers = [th.get_text(" ", strip=True) for th in row.find_all("th")]
         if len(headers) < 5:
             continue
-        found: dict[str, int] = {}
-        for index, text in enumerate(headers):
-            for field, keywords in _FIELDS:
-                if field not in found and any(word in text for word in keywords):
-                    found[field] = index
+        found = _match_headers(headers)
         has_when = "when" in found
         has_split = {"date", "start", "end"}.issubset(found)
         if "course" in found and (has_when or has_split):
