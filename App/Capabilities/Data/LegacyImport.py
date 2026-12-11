@@ -1,19 +1,17 @@
 """旧 JSON 分片 → SQLite 的一次性迁移（feed / news / schedule cache）。
 
-搬运范围（Docs/Design/模块划分.md 第 5.2 节）：
+旧插件系统已删除，本模块只保留读取历史数据的能力，供老用户升级时搬运：
 
-- ``Plugin/feed/storage/<channel>_<kind>_YYYY-MM.json`` → ``feed_items``
-- ``Plugin/feed/storage/events_YYYY-MM.json`` → ``feed_events``
-- ``Plugin/news/storage/<channel>.json`` → ``news``
-- ``Plugin/schedule/storage/<source>_schedule_cache.json`` → ``schedule_cache``
+- ``<旧数据根>/feed/storage/<channel>_<kind>_YYYY-MM.json`` → ``feed_items``
+- ``<旧数据根>/feed/storage/events_YYYY-MM.json`` → ``feed_events``
+- ``<旧数据根>/news/storage/<channel>.json`` → ``news``
+- ``<旧数据根>/schedule/storage/<source>_schedule_cache.json`` → ``schedule_cache``
 
 ``sources_state.json`` 是轮询调度状态，不是档案，不进库（拉取状态由
 ``Capabilities/Data`` 自己重建）。
 
-为什么这里不 import 旧插件模块：``Plugin/*`` 属于迁移前的业务层，从
-``Capabilities`` 反向依赖它会固化一个本该消失的依赖。本模块按 JSON 形状
-宽容读取——形状以旧 Store 的落盘格式为准，缺字段按默认值处理，坏档记一条
-problem 后跳过，不中断整批迁移。
+本模块按 JSON 形状宽容读取——形状以旧 Store 的落盘格式为准，缺字段按默认值
+处理，坏档记一条 problem 后跳过，不中断整批迁移。
 
 一致性：整批在一个事务里。失败即整体回滚，库停在空表；旧 JSON 只读不改，
 所以「回滚」不需要碰源数据。已有数据时（``force`` 重跑）先做文件备份。
@@ -21,6 +19,7 @@ problem 后跳过，不中断整批迁移。
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from dataclasses import dataclass, field
@@ -89,12 +88,22 @@ class LegacyImportResult:
 
 
 # ── 入口 ────────────────────────────────────────────────────────────
+def _legacy_plugin_storage(key: str) -> Path:
+    """旧插件系统（已删除）运行数据的历史落点；只读，供一次性迁移。"""
+    if Paths.is_frozen():
+        return Paths.safe_join(Paths.app_root(), "plugins", key)
+    override = os.environ.get("PZHUTOOLS_DATA_DIR")
+    if override:
+        return Paths.safe_join(Path(override).resolve(), "plugins", key)
+    return Paths.safe_join(Paths.app_root(), "Plugin", key, "storage")
+
+
 def default_legacy_dirs() -> dict[str, Path]:
     """三个旧存储目录的默认位置（随 ``PZHUTOOLS_DATA_DIR`` 一起移动）。"""
     return {
-        "feed": Paths.plugin_storage("feed"),
-        "news": Paths.plugin_storage("news"),
-        "schedule": Paths.plugin_storage("schedule"),
+        "feed": _legacy_plugin_storage("feed"),
+        "news": _legacy_plugin_storage("news"),
+        "schedule": _legacy_plugin_storage("schedule"),
     }
 
 

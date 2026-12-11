@@ -7,7 +7,7 @@ Windows 10/11 x64
 
 数据
   vault\     登录 Cookie、token 与教务密码密文
-  plugins\   待办、消息、课表与公告缓存
+  data\      待办、消息、课表与公告快照，社区工具与工具数据
   首次启动自动创建；删除后需要重新登录。
 
 退出
@@ -15,7 +15,7 @@ Windows 10/11 x64
 
 卸载
   设置 → 应用 → 已安装的应用 → PZHUtools → 卸载。
-  卸载时可选择是否删除 vault\ 与 plugins\。
+  卸载时可选择是否删除 vault\ 与 data\。
 
 已知限制
   - 仅支持 Windows 10/11 x64。

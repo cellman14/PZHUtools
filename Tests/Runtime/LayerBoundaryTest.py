@@ -1,23 +1,18 @@
-"""依赖方向与插件边界的静态守护。
+"""依赖方向与工具边界的静态守护。
 
 分层（P0.1 目录重排后）：
-- ``Kernel`` 不 import ``Adapters`` / ``Capabilities`` / ``Runtime`` / ``Plugin`` /
-  ``Shell`` / ``BuiltinTools``，且不出现任何渠道名；
-- ``Adapters`` 不 import App 层任何模块，只经 ``Src/Boot/*Boot.py`` 对外；
-- ``Capabilities`` 不 import ``Runtime`` / ``Plugin`` / ``Shell`` / ``BuiltinTools``；
-- ``Runtime`` 不 import ``Plugin``、``BuiltinTools`` 或 ``Shell``（工具由加载器按目录发现，不被反向依赖）；
-- ``Shell`` 不直接 import ``Adapters`` 或具体工具，只经 Runtime 与 Capabilities；
-- 插件之间互不 import，也不越过 ctx 直接 import ``Capabilities`` 内部、``Shell`` 或 ``Main``；
-- 内置工具之间互不 import，不直接 import 宿主层，也不绕过 ``ctx.http`` 使用网络库；
-- 插件使用 ``Adapters`` 下的库必须在 ``manifest.requires`` 中声明。
 
-已知欠账（P1 处理，本文件暂不守护）：插件仍直接 import ``Kernel`` 的异常与
-原子写工具，以及 ``Adapters`` 的解析辅助函数，尚未收敛到 ``Context``。
+- ``Kernel`` 不 import ``Adapters`` / ``Capabilities`` / ``Runtime`` / ``Shell`` /
+  ``BuiltinTools``，且不出现任何渠道名；
+- ``Adapters`` 不 import App 层任何模块，只经 ``Src/Boot/*Boot.py`` 对外；
+- ``Capabilities`` 不 import ``Runtime`` / ``Shell`` / ``BuiltinTools``；
+- ``Runtime`` 不 import ``BuiltinTools`` 或 ``Shell``（工具由加载器按目录发现，不被反向依赖）；
+- ``Shell`` 不直接 import ``Adapters`` 或具体工具，只经 Runtime 与 Capabilities；
+- 内置工具之间互不 import，不直接 import 宿主层，也不绕过 ``ctx.http`` 使用网络库。
 """
 from __future__ import annotations
 
 import ast
-import importlib
 import re
 import sys
 import unittest
@@ -27,12 +22,8 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-import Tests.support as support  # noqa: E402
-
 ADAPTER_PACKAGES = {"chaoxing", "dormitory", "jwci", "pzhunews", "zx"}
-PLUGIN_ROOT = APP / "Plugin"
 BUILTIN_ROOT = APP / "BuiltinTools"
-APP_LAYERS = {"Kernel", "Adapters", "Capabilities", "Runtime", "Plugin", "BuiltinTools", "Shell", "App", "Main"}
 
 
 def _py_files(directory: Path):
@@ -55,24 +46,6 @@ def _imported_roots(path: Path) -> set[str]:
     return roots
 
 
-def _plugin_keys() -> list[str]:
-    return sorted(
-        path.name
-        for path in PLUGIN_ROOT.iterdir()
-        if path.is_dir() and path.name not in {"__pycache__"} and not path.name.startswith(".")
-    )
-
-
-def _adapter_imports(path: Path) -> set[str]:
-    """``Adapters.<pkg>....`` → ``<pkg>``。"""
-    found: set[str] = set()
-    for root in _imported_roots(path):
-        parts = root.split(".")
-        if len(parts) >= 2 and parts[0] == "Adapters":
-            found.add(parts[1])
-    return found
-
-
 class DependencyDirectionTest(unittest.TestCase):
     def _assert_no_imports(self, directory: Path, forbidden: set[str], label: str) -> None:
         offenders = []
@@ -87,8 +60,8 @@ class DependencyDirectionTest(unittest.TestCase):
         self._assert_no_imports(
             APP / "Kernel",
             {
-                "Adapters", "Capabilities", "Runtime", "Plugin",
-                "Shell", "BuiltinTools", "App", "Main",
+                "Adapters", "Capabilities", "Runtime", "Shell",
+                "BuiltinTools", "App", "Main",
             },
             "Kernel",
         )
@@ -110,8 +83,8 @@ class DependencyDirectionTest(unittest.TestCase):
         self._assert_no_imports(
             APP / "Adapters",
             {
-                "Kernel", "Capabilities", "Runtime", "Plugin",
-                "Shell", "BuiltinTools", "App", "Main",
+                "Kernel", "Capabilities", "Runtime", "Shell",
+                "BuiltinTools", "App", "Main",
             },
             "Adapters",
         )
@@ -133,21 +106,21 @@ class DependencyDirectionTest(unittest.TestCase):
     def test_accounts_capability_does_not_import_upward(self):
         self._assert_no_imports(
             APP / "Capabilities" / "Accounts",
-            {"Runtime", "Plugin", "Shell", "BuiltinTools", "App", "Main"},
+            {"Runtime", "Shell", "BuiltinTools", "App", "Main"},
             "Capabilities/Accounts",
         )
 
     def test_data_capability_does_not_import_upward(self):
         self._assert_no_imports(
             APP / "Capabilities" / "Data",
-            {"Runtime", "Plugin", "Shell", "BuiltinTools", "App", "Main"},
+            {"Runtime", "Shell", "BuiltinTools", "App", "Main"},
             "Capabilities/Data",
         )
 
     def test_runtime_does_not_import_tools(self):
         self._assert_no_imports(
             APP / "Runtime",
-            {"Plugin", "BuiltinTools", "Adapters", "Shell", "App", "Main"},
+            {"BuiltinTools", "Adapters", "Shell", "App", "Main"},
             "Runtime",
         )
 
@@ -156,65 +129,12 @@ class DependencyDirectionTest(unittest.TestCase):
             APP / "Shell", {"Adapters", "BuiltinTools"}, "Shell"
         )
 
-    def test_capabilities_do_not_import_shell_tools_or_plugins(self):
+    def test_capabilities_do_not_import_shell_or_tools(self):
         self._assert_no_imports(
             APP / "Capabilities",
-            {"Shell", "BuiltinTools", "Plugin"},
+            {"Shell", "BuiltinTools"},
             "Capabilities",
         )
-
-
-class PluginIsolationTest(unittest.TestCase):
-    def test_plugins_do_not_import_each_other(self):
-        keys = _plugin_keys()
-        offenders = []
-        for key in keys:
-            own = f"pzhutools_plugin_{key}"
-            others = {f"Plugin.{other}" for other in keys if other != key}
-            other_modules = {f"pzhutools_plugin_{other}" for other in keys if other != key}
-            for path in _py_files(PLUGIN_ROOT / key):
-                for root in _imported_roots(path):
-                    if root == own or root.startswith(own + "."):
-                        continue
-                    if root in others or any(root.startswith(name + ".") for name in others):
-                        offenders.append(f"{path.relative_to(APP)}: {root}")
-                    if root in other_modules or any(
-                        root.startswith(name + ".") for name in other_modules
-                    ):
-                        offenders.append(f"{path.relative_to(APP)}: {root}")
-        self.assertEqual(offenders, [], "插件之间不允许互相 import")
-
-    def test_plugins_use_context_not_capability_internals(self):
-        offenders = []
-        for key in _plugin_keys():
-            for path in _py_files(PLUGIN_ROOT / key):
-                for root in _imported_roots(path):
-                    top = root.split(".", 1)[0]
-                    if top in {"Capabilities", "Shell", "Main", "App"}:
-                        offenders.append(f"{path.relative_to(APP)}: {root}")
-        self.assertEqual(offenders, [], "插件只能经 ctx 使用平台能力")
-
-    def test_plugin_adapter_imports_declared_in_manifest(self):
-        offenders = []
-        for key in _plugin_keys():
-            support.load_plugin_package(key)
-            manifest = importlib.import_module(
-                f"pzhutools_plugin_{key}.manifest"
-            ).MANIFEST
-            used: set[str] = set()
-            for path in _py_files(PLUGIN_ROOT / key):
-                used |= _adapter_imports(path)
-            missing = used - set(manifest.requires)
-            if missing:
-                offenders.append(f"{key}: {sorted(missing)} 未在 requires 声明")
-        self.assertEqual(offenders, [])
-
-    def test_plugin_directories_exist_for_all_manifests(self):
-        keys = _plugin_keys()
-        self.assertIn("dashboard", keys)
-        self.assertIn("feed", keys)
-        self.assertIn("news", keys)
-        self.assertIn("schedule", keys)
 
 
 class AdapterBoundaryTest(unittest.TestCase):
@@ -268,7 +188,7 @@ class BuiltinToolBoundaryTest(unittest.TestCase):
     def test_builtin_tools_only_use_context(self):
         forbidden = {
             "Kernel", "Adapters", "Capabilities", "Runtime",
-            "Plugin", "Shell", "App", "Main",
+            "Shell", "App", "Main",
         }
         offenders = []
         for path in _py_files(BUILTIN_ROOT):

@@ -38,7 +38,6 @@ class ConstantTest(unittest.TestCase):
     def test_types_are_stable(self):
         self.assertIsInstance(Config.HOST, str)
         self.assertIsInstance(Config.PORT, int)
-        self.assertIsInstance(Config.DISABLED_PLUGINS, frozenset)
         self.assertIn(Config.LOG_FORMAT, {"kv", "json"})
 
     def test_log_format_is_lowercase(self):

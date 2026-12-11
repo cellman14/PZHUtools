@@ -1,15 +1,11 @@
-"""Flask 应用工厂：来源守卫、统一信封、新路由表与旧面板兼容层。
+"""Flask 应用工厂：来源守卫、统一信封与路由表。
 
 P0.6 把应用工厂从 ``Runtime/Factory.py`` 迁到 Shell：HTTP 是外壳的职责，
-Runtime 只负责加载与生命周期。工厂做四件事：
+Runtime 只负责加载与生命周期。工厂做三件事：
 
 1. 装配请求上下文、访问日志、CORS 与 Origin 守卫；
-2. 注册模块划分第 6 节的新 ``/api`` 路由（统一信封、``no-store``）；
-3. 注册旧插件的蓝图，保证现有面板的 19 条路由不变；
-4. 把能力、插件管理器、工具运行时与设备注册表挂到 ``app.extensions``。
-
-Factory 的旧签名（``create_app(accounts, data, ...)``）保持不变，旧测试与
-旧调用方无需改动导入行为；新代码从 ``Shell`` 导入。
+2. 注册模块划分第 6 节的 ``/api`` 路由（统一信封、``no-store``）；
+3. 把能力、工具运行时与设备注册表挂到 ``app.extensions``。
 """
 from __future__ import annotations
 
@@ -26,11 +22,8 @@ from Capabilities.Assembly import build_capabilities
 from Capabilities.Data import DataSources
 from Kernel import Paths
 from Kernel.Log import get_logger, push, reset
-from Kernel.exceptions import AppError
-from Runtime.Json import json_response
-from Runtime.Loader import PluginManager
 from Shell.Http import (
-    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, MANAGER_KEY, REFRESH_WORKER_KEY,
+    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, REFRESH_WORKER_KEY,
     STUDY_WORKER_KEY, TOOLS_KEY, ApiError, fail_response, response_for_error,
 )
 from Shell.Origin import DeviceRegistry, guard, install_cors, preflight_headers
@@ -48,8 +41,6 @@ def create_app(
     accounts: AccountManager,
     data: DataSources,
     *,
-    plugin_root: str | Path | None = None,
-    disabled: frozenset[str] | None = None,
     capabilities: Capabilities | None = None,
     tools: ToolRuntime | None = None,
     vault: Vault | None = None,
@@ -59,8 +50,7 @@ def create_app(
 ) -> Flask:
     """装配宿主应用。
 
-    ``accounts`` 与 ``data`` 是旧插件的 ctx；``capabilities`` 省略时自动装配
-    P0.4 的能力层，供新路由使用。``tools`` 是 P0.5 的工具运行时，可省略。
+    ``capabilities`` 省略时自动装配能力层；``tools`` 是工具运行时，可省略。
     """
     app = Flask(__name__, static_folder=None)
     database = Path(db_path) if db_path is not None else Paths.db_path()
@@ -83,38 +73,12 @@ def create_app(
     _install_guards(app, app.extensions[DEVICES_KEY])
     register_routes(app)
     app.register_blueprint(build_web_blueprint())
-
-    manager = PluginManager(accounts, data, plugin_root=plugin_root, disabled=disabled)
-    app.extensions[MANAGER_KEY] = manager
-    manager.load_all()
-    manager.register(app)
-
-    def api_plugins() -> Response:
-        """旧面板的连接页仍用这个非信封接口。"""
-        return json_response({"ok": True, "items": manager.report()})
-
-    app.add_url_rule("/api/plugins", "api_plugins", api_plugins, methods=["GET"])
     return app
-
-
-def get_manager(app: Flask) -> PluginManager:
-    """取旧插件管理器；用于启动与停止后台线程。"""
-    return app.extensions[MANAGER_KEY]
 
 
 def get_capabilities(app: Flask) -> Capabilities | None:
     """取能力层装配结果；未装配时返回 ``None``。"""
     return app.extensions.get(CAPABILITIES_KEY)
-
-
-def stop_plugins(app: Flask) -> None:
-    """停止全部旧插件；未启动过时也安全。"""
-    get_manager(app).stop_all()
-
-
-def error_response(error: AppError) -> tuple[Response, int]:
-    """旧插件路由的异常出口：保留 Factory 时代的非信封格式。"""
-    return json_response(error.payload()), int(getattr(error, "status", 500))
 
 
 def _install_guards(app: Flask, registry: DeviceRegistry) -> None:
@@ -190,7 +154,4 @@ def _install_guards(app: Flask, registry: DeviceRegistry) -> None:
         return err
 
 
-__all__ = [
-    "CAPABILITIES_KEY", "MANAGER_KEY", "create_app", "error_response",
-    "get_capabilities", "get_manager", "json_response", "stop_plugins",
-]
+__all__ = ["CAPABILITIES_KEY", "create_app", "get_capabilities"]

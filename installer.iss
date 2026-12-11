@@ -62,7 +62,7 @@ begin
     RemoveUserData := False
   else
     RemoveUserData := MsgBox('是否同时删除本地登录数据？' + #13#10#13#10 +
-      '选择“否”会保留 vault 和 plugins 目录，重新安装后可继续使用。',
+      '选择“否”会保留 vault 和 data 目录，重新安装后可继续使用。',
       mbConfirmation, MB_YESNO) = IDYES;
   Result := True;
 end;
@@ -72,6 +72,6 @@ begin
   if (CurUninstallStep = usPostUninstall) and RemoveUserData then
   begin
     DelTree(ExpandConstant('{app}\vault'), True, True, True);
-    DelTree(ExpandConstant('{app}\plugins'), True, True, True);
+    DelTree(ExpandConstant('{app}\data'), True, True, True);
   end;
 end;

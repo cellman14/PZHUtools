@@ -119,7 +119,7 @@ def _run_server() -> int:
     from Kernel import Config, Paths
     from Kernel.Log import configure, get_logger
     from Runtime.Toolbox import build_toolbox
-    from Shell.App import create_app, get_manager
+    from Shell.App import create_app
 
     configure(level=Config.LOG_LEVEL, fmt=Config.LOG_FORMAT)
     log = get_logger("main")
@@ -134,8 +134,7 @@ def _run_server() -> int:
     vault = Vault()
     accounts = AccountManager(vault)
     data = DataSources(vault, accounts=accounts)
-    # 能力层与旧插件并存：插件仍用 ctx 上的 Manager/DataSources，能力层给
-    # P0.6 的路由表用。两者共享同一个 vault，登录状态只有一份。
+    # 能力层给 Shell 路由与工具共用；登录状态只有一份。
     capabilities = build_capabilities(accounts, data, vault=vault)
     # P0.5 工具运行时：扫描 App/BuiltinTools/ 与 data/tools/（已安装的社区工具）；
     # P1.3 起 http/storage/jobs/notify/ui 按工具创建，调度器在 app.run 前显式启动。
@@ -156,8 +155,6 @@ def _run_server() -> int:
         accounts, data, capabilities=capabilities, tools=tools, vault=vault,
         study_worker=study_worker, refresh_worker=refresh_worker,
     )
-    manager = get_manager(app)
-    manager.start_all()  # 后台线程在 app.run 前显式启动
     study_worker.start()
     refresh_worker.start()
     log.info("server_started", host=Config.HOST, port=Config.PORT, frozen=Paths.is_frozen())
@@ -167,7 +164,6 @@ def _run_server() -> int:
     try:
         app.run(host=Config.HOST, port=Config.PORT, debug=False, threaded=True)
     finally:
-        manager.stop_all()
         study_worker.stop(wait=False)
         refresh_worker.stop(wait=False)
         toolbox.scheduler.stop(wait=False)

@@ -47,7 +47,7 @@ class WecomSource(SourceFacade):
 
     # ── 查询 ──────────────────────────────────────────────────────
     def clear_cache(self) -> None:
-        """清空进程内的智行实时缓存（refresh=true 时由课表插件调用）。"""
+        """清空进程内的智行实时缓存（refresh=true 时由刷新 worker 调用）。"""
         self._call(zx_clear_cache, self.token_path)
 
     def verify_token(self) -> bool:

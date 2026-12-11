@@ -191,8 +191,6 @@ def _run_dev(argv: list[str]) -> int:
         toolbox.scheduler.start()
         log.info("dev_jobs_started")
 
-    plugin_root = data_dir / "plugins"
-    plugin_root.mkdir(parents=True, exist_ok=True)
     study_worker = StudyWorker(capabilities.data)
     refresh_worker = RefreshWorker(
         data,
@@ -202,7 +200,6 @@ def _run_dev(argv: list[str]) -> int:
     app = create_app(
         accounts,
         data,
-        plugin_root=plugin_root,
         capabilities=capabilities,
         tools=toolbox.runtime,
         vault=vault,

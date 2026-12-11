@@ -22,7 +22,7 @@ from Shell.App import create_app  # noqa: E402
 
 
 class ShellTestBase(unittest.TestCase):
-    """每个用例一套全新的 vault、SQLite 与空插件目录。"""
+    """每个用例一套全新的 vault、SQLite 与空工具目录。"""
 
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp()).resolve()
@@ -51,7 +51,6 @@ class ShellTestBase(unittest.TestCase):
             tools=self.tools,
             vault=self.vault,
             db_path=self.db,
-            plugin_root=self.tmp / "no-plugins",
         )
         self.client = self.app.test_client()
 

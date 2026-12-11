@@ -42,13 +42,6 @@ class ConfigError(AppError):
     code = "config_error"
 
 
-class PluginError(AppError):
-    """插件清单非法、依赖缺失、加载或生命周期失败。"""
-
-    status = 500
-    code = "plugin_error"
-
-
 class MigrationError(AppError):
     """数据库迁移失败：结构升级或旧数据导入未完成，已回滚到迁移前状态。"""
 
@@ -61,6 +54,5 @@ __all__ = [
     "AuthRequired",
     "UpstreamError",
     "ConfigError",
-    "PluginError",
     "MigrationError",
 ]

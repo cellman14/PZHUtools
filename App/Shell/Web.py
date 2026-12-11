@@ -1,7 +1,6 @@
 """Shell 的 Web 入口：服务 ``Web/dist`` 里的 PWA 外壳。
 
-旧看板的 ``/`` 与 ``/static`` 由插件蓝图继续提供，供存量调用方使用；宿主首页
-改由本蓝图接管。前端构建产物不存在时返回一页说明，不让用户看到空白页。
+前端构建产物不存在时返回一页说明，不让用户看到空白页。
 """
 from __future__ import annotations
 
@@ -43,8 +42,7 @@ def build_blueprint(dist: Path | None = None) -> Blueprint:
     def asset(filename: str) -> Response:
         """服务 Vite 产物。
 
-        使用独立前缀，既不通配 ``/api``（否则未知接口拿不到 JSON 信封），
-        也不占用旧插件可配置的 ``/assets``。
+        使用独立前缀，避免通配 ``/api``（否则未知接口拿不到 JSON 信封）。
         """
         if not (root / filename).is_file():
             return Response("Not Found", status=404, mimetype="text/plain; charset=utf-8")

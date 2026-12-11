@@ -10,8 +10,8 @@ token 有两个签发点：**企业微信扫码 SSO** 登录（回调页隐藏�
 **门户 SSO 免扫码刷新**（有效 Cookie 换发新 token）。扫码链路为：
 
 1. 用纯 HTTP 获取企业微信登录页里的 `web_key`，下载二维码 PNG，
-   在看板弹窗中展示（`POST /api/zx/qr/start`）；
-2. 前端每 2 秒轮询登录状态接口（`GET /api/zx/qr/poll?token=…`），
+   在设置页弹窗中展示（`POST /api/auth/zx/qr/start`）；
+2. 前端每 2 秒轮询登录状态接口（`GET /api/auth/zx/qr/poll?token=…`），
    由用户手机企业微信扫码并确认；
 3. 状态成功后，用同一个 HTTP 会话携带 `code` 跟随回调，进入
    `zx.pzhu.cn` 拿到 `pzhu.cn` 域 Cookie（含 `ASPXAUTH`）；
@@ -25,7 +25,7 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 返回 302 到 `//Login/SsoUrl?…&userInfo=<服务器填充>`，全新会话跟随即得到
 带新隐藏域 token 的 MyCalendar 页面，并滚动下发新 Cookie。加密串为页面
 `encryptString`：明文与固定密钥循环 XOR 后 base64url（去填充），明文模板与
-密钥见 `endpoints.md`。看板「免扫码刷新」按钮对应 `POST /api/zx/refresh`。
+密钥见 `endpoints.md`。设置页「刷新登录态」按钮对应 `POST /api/auth/zx/refresh`。
 
 ## SSO 参数（学校公开的企业应用参数，非用户隐私）
 
@@ -94,7 +94,7 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 ## 失败与边界
 
 - token 文件缺失/格式异常 → `ZxAuthError`（提示重新扫码）。
-- 网络失败 → `ZxScheduleError`，课表插件回退到智行缓存/教务缓存。
+- 网络失败 → `ZxScheduleError`，课表能力回退到智行缓存/教务缓存。
 - 已拒绝/已取消事件：`showRejectEvent=false` 不返回，符合「只读当前课表」。
 - 本项目只读；不创建、修改或删除智行事件。
 
@@ -102,7 +102,7 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 
 - 扫码：观察回调链每一跳的响应 HTML 是否包含隐藏域 `accessToken`，
   再用 `GetTeachingWeeks` 验证。
-- 免扫码刷新：调用 `POST /api/zx/refresh`（或直接 `refresh_login`），
+- 免扫码刷新：调用 `POST /api/auth/zx/refresh`（或直接 `refresh_login`），
   返回 `cookie_refreshed: true` 且 vault 两个文件 `saved_time` 更新。
 - token：`GET /api/Sch/GetTeachingWeeks?year=<当前年>` 返回 JSON 数组即有效。
 - 过期：手动改坏 token 后请求，应得到 401/403 而不是 HTML 登录页；

@@ -1,6 +1,6 @@
 """结构化日志：全项目唯一的日志出口。
 
-字段约定（见 ``AGENTS.md``）：每条记录必须带 ``component``；插件内日志另带
+字段约定（见 ``AGENTS.md``）：每条记录必须带 ``component``；工具内日志另带
 ``tool_id``；HTTP 请求内另带 ``request_id``。三者分别来自 logger 名、构造参数与
 ``request_context()`` 上下文，调用方不需要手动补。
 
@@ -10,7 +10,7 @@
 用法::
 
     log = get_logger("runtime.loader")
-    log.info("plugin_loaded", tool_id="feed", state="loaded")
+    log.info("tool_enabled", tool_id="pzhutools/news", state="enabled")
 
     with request_context(request_id="9f2c"):
         log.warning("upstream_slow", ms=2100)

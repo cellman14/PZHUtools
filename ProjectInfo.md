@@ -4,20 +4,20 @@
 
 面向攀枝花学院的校园工具箱：学习通待办与消息、课表聚合（智行 + 教务）、校园公告与要闻。
 本地优先（127.0.0.1），准备开源协作；建站部署留待后续迭代。
-2026-12-05 完成插件化重构：App 成为应用根，全部功能以插件实现，学生可拷贝目录安装与分享。
+2026-12-10 删除旧插件系统：扩展单元只剩工具，`App/Plugin/`、旧加载器与
+`/api/plugins` 均移除。
 
 ## ProjectSpace: ProductProjectSpace
 - ProjectDirectory: `PZHUtools/`（本目录）
 
 ## 子实例
 - `App/` → AppModuleSpaceDirectory `App`（应用根，不是 Module）
-  - Module `Kernel`：配置（ServerConfig/Paths/Plugins）、网络（Http/Origin）、异常、工具
+  - Module `Kernel`：配置（ServerConfig/Paths）、网络（Http）、异常、工具
   - Module `Adapters`：四个上游库 chaoxing/jwci/zx/pzhunews，各只经 `Src/Boot/*Boot.py` 入站
   - Module `Capabilities`：`Accounts`（账号模型、Vault/CookieStore/DPAPI、会话、provider、Manager）、
     `Data`（学习通/教务/智行只读门面与统一错误映射）
   - Module `Runtime`：工具运行时（Manifest/Permissions/Context/Loader/Isolation/Scheduler/Toolbox）
-  - Module `BuiltinTools`：四个内置工具 timetable/tasks/inbox/news（运行在 Runtime 上）
-  - Module `Plugin`：旧插件 dashboard/feed/schedule/news（存量保留，不再新增）
+  - Module `BuiltinTools`：五个内置工具 timetable/tasks/inbox/news/links（运行在 Runtime 上）
   - Module `Shell`：Flask 应用工厂、HTTP 路由、CLI（serve/dev/list/migrate）
   - `Main.py`：唯一入口（启动看板；智行 token 走看板扫码/免扫码刷新）
   - `App/ModuleInfo.md`：App 实际建立的实例摘要
@@ -28,10 +28,14 @@
 - `Examples/` → 示例工具目录；`hello` 读取待办并渲染列表
 - `pzhutools-tool-template/` → 工具模板仓库根（清单、入口、smoke test、CI）
 - `Docs/` → PZHUtoolsDocsDirectory（Tutorial/HowTo/Reference/Explanation/api）
-- `Tests/` → 项目测试目录（unittest；Core/Accounts/Data/Plugin/Web/Runtime/Shell）
+- `Tests/` → 项目测试目录（unittest；Core/Accounts/Data/Runtime/Shell）
 - `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
 
 ## 当前实现状态
+- 2026-12-10 P1.4 旧插件系统删除：移除 `App/Plugin/`（dashboard/feed/schedule/news）、
+  `Runtime/Plugin.py`、`Runtime/Json.py`、`PluginManager`/`PluginContext`/
+  `PluginManifest`、`/api/plugins` 与相关测试和文档；分层守护迁到
+  `Tests/Runtime/LayerBoundaryTest.py`，全量 483 tests OK。
 - 2026-12-08 P1 工具 SDK 收尾：七个能力与 20/13 方法面冻结
   （`Tests/Runtime/ContractTest.py`）；四个内置工具迁入 `App/BuiltinTools/`，
   导入审计保证只依赖 `Context`；`pzhutools dev <dir>` 提供热重载、临时数据库与
@@ -66,18 +70,15 @@
   `jwci_browser_profile` 槽位与 `/api/jwci/login/start|poll` 路由，provider 只保留
   `http`，`requirements.txt` 移除 selenium；348 tests OK。
 - 运行入口：`App/Main.py` → `Capabilities.Accounts.Manager` + `Capabilities.Data.DataSources`
-  → `Runtime.Toolbox` 装配四个内置工具 → `Shell.App.create_app` → 本地看板 `127.0.0.1:8768`；
-  旧插件管理器与之并行启动。
-- 维护文档：`Docs/Reference/CurrentStatus.md`（架构与接口）、
-  `Docs/Reference/SystemRequirements.md`（需求积累）、
-  `Docs/Reference/PluginAPI.md`（插件契约）、`Docs/HowTo/运行与登录.md`（操作）、
-  `Docs/HowTo/编写与分享插件.md`（插件开发）、`Docs/Explanation/迁移与回退取舍.md`（取舍）。
+  → `Runtime.Toolbox` 装配五个内置工具 → `Shell.App.create_app` → 本地看板 `127.0.0.1:8768`。
+- 维护文档：`Docs/HowTo/运行与登录.md`（操作）、`Docs/Design/`（目标架构与路线图）、
+  `Docs/Guides/`（工具开发与发布）。
 
 ## 运行数据
 - 凭据：`App/Capabilities/Accounts/storage/vault/`（Cookie、token、DPAPI 密文）。
-- 插件数据：`App/Plugin/<key>/storage/`（Feed 分片/事件、公告归档、课表缓存，可重建）。
+- 工具数据：`data/storage/<作者>/<工具名>/`（可重建）。
 - 二者均 gitignore；设置 `PZHUTOOLS_DATA_DIR` 后统一落到 `$DIR/vault/` 与
-  `$DIR/plugins/<key>/`。
+  `$DIR/storage/<作者>/<工具名>/`。
 
 ## 外部依赖（系统外事实）
 - `chaoxing.com`：学习通（登录态、待办、消息数据来源；不隶属本项目）

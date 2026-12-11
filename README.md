@@ -9,7 +9,7 @@
 ![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
 
-**状态：P1 工具 SDK 已完成（清单、Context 与权限、七个能力、四个内置工具、开发模式、模板与文档），P2 未开始。** 当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime` / `Shell` / `BuiltinTools`），迁移计划见 [路线图](Docs/Design/路线图.md)。
+**状态：P1 工具 SDK 已完成（清单、Context 与权限、七个能力、五个内置工具、开发模式、模板与文档），P2 未开始。** 当前仓库代码已按目标分层落位（`Kernel` / `Adapters` / `Capabilities` / `Runtime` / `Shell` / `BuiltinTools`），旧插件系统已删除，迁移计划见 [路线图](Docs/Design/路线图.md)。
 
 ---
 
@@ -185,7 +185,7 @@ Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门�
 | 阶段 | 目标 | 状态 |
 |---|---|---|
 | P0 内核重排 | 分层落地，SQLite 替换 JSON 分片，功能等价 | 已完成 |
-| P1 工具 SDK | 清单、Context、七个能力、四个内置工具迁移 | 未开始 |
+| P1 工具 SDK | 清单、Context、七个能力、五个内置工具迁移 | 已完成 |
 | P2 分发 | 安装器、registry、模板仓库、示例 | 未开始 |
 | P3 协作 | 文档站、AI 指南、十个示例、社区流程 | 未开始 |
 
@@ -204,10 +204,10 @@ Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门�
 
 
 - [`Docs/api/`](Docs/api/README.md)：全部外源接口的逆向文档（学习通、教务、智行、校园站点）。
-- [`Docs/HowTo/编写与分享插件.md`](Docs/HowTo/编写与分享插件.md)：15 分钟写出第一个插件。
-- [`Docs/Reference/PluginAPI.md`](Docs/Reference/PluginAPI.md)：插件契约的精确说明。
+- [`Docs/Guides/编写工具.md`](Docs/Guides/编写工具.md)：15 分钟写出第一个工具。
+- [`Docs/Guides/发布工具.md`](Docs/Guides/发布工具.md)：工具打包、哈希与 registry 流程。
 - [`Docs/HowTo/运行与登录.md`](Docs/HowTo/运行与登录.md)：运行、登录与排障。
-- [`Docs/Reference/CurrentStatus.md`](Docs/Reference/CurrentStatus.md)：架构、接口与测试现状。
+- [`Docs/Design/总体设计.md`](Docs/Design/总体设计.md)：目标架构、数据分级与决策记录。
 
 <a href="https://www.star-history.com/?repos=cellman14%2FPZHUtools&type=date&legend=top-left">
  <picture>

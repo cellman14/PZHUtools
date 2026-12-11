@@ -3,15 +3,15 @@ from __future__ import annotations
 
 import unittest
 
-import Tests.support as support
 from Kernel import Log
+from Tests.Shell.support import ShellTestBase
 
 
-class RequestIdTest(support.AppTestBase):
+class RequestIdTest(ShellTestBase):
     def test_each_request_gets_fresh_id(self):
         with self.assertLogs("pzhutools.shell.http", level="INFO") as captured:
-            self.client.get("/api/time")
-            self.client.get("/api/time")
+            self.client.get("/api/health")
+            self.client.get("/api/health")
 
         ids = [record.fields.get("request_id") for record in captured.records]
         self.assertEqual(len(ids), 2, "每个请求一条访问日志")
@@ -20,23 +20,23 @@ class RequestIdTest(support.AppTestBase):
 
     def test_access_log_carries_component_and_status(self):
         with self.assertLogs("pzhutools.shell.http", level="INFO") as captured:
-            self.client.get("/api/time")
+            self.client.get("/api/health")
         record = captured.records[-1]
         self.assertEqual(record.name, "pzhutools.shell.http")
         self.assertEqual(record.getMessage(), "http_request")
-        self.assertEqual(record.fields["path"], "/api/time")
+        self.assertEqual(record.fields["path"], "/api/health")
         self.assertEqual(record.fields["status"], 200)
 
     def test_context_is_clean_after_request(self):
         with self.assertLogs("pzhutools.shell.http", level="INFO"):
-            self.client.get("/api/time")
+            self.client.get("/api/health")
         self.assertEqual(Log.current_fields(), {}, "请求结束后不得残留 request_id")
 
-    def test_static_requests_are_not_logged(self):
+    def test_non_api_requests_are_not_logged(self):
         with self.assertLogs("pzhutools.shell.http", level="INFO") as captured:
-            self.client.get("/api/time")
+            self.client.get("/api/health")
         before = len(captured.records)
-        self.client.get("/")
+        self.client.get("/missing-page")
         self.assertEqual(len(captured.records), before, "非 /api 路径不记访问日志")
 
 

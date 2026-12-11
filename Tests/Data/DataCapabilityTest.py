@@ -471,12 +471,9 @@ class DataCapabilityTest(unittest.TestCase):
 
     def test_app_carries_capabilities_for_later_routes(self):
         caps = SimpleNamespace(accounts=object(), data=object())
-        plugin_root = self.tmp / "plugins"
-        plugin_root.mkdir()
         app = create_app(
             SimpleNamespace(),
             SimpleNamespace(),
-            plugin_root=plugin_root,
             capabilities=caps,
         )
         self.assertIs(get_capabilities(app), caps)

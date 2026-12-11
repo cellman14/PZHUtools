@@ -1,15 +1,14 @@
 """运行期路径解析：开发树、PyInstaller frozen 与 PZHUTOOLS_* 覆盖的唯一来源。
 
-代码与数据分离：仓库内只放源码；登录态、缓存与归档由 vault_dir() 与
-plugin_storage(key) 给出，均默认落在各自模块目录下并已被 .gitignore 排除。
+代码与数据分离：仓库内只放源码；登录态由 ``vault_dir()`` 给出，工具运行数据由
+``tool_storage()`` 给出，均已被 .gitignore 排除。
 
 环境变量：
 - ``PZHUTOOLS_DATA_DIR``：运行数据总覆盖。凭据落 ``$DIR/vault/``，
-  插件落 ``$DIR/plugins/<key>/``；设置后不再使用仓库内默认位置。
-- ``PZHUTOOLS_STATIC_DIR``：前端静态目录覆盖（开发模式）。
-frozen（PyInstaller）下环境变量不参与，数据与插件目录跟随可执行文件。
+  工具落 ``$DIR/storage/<作者>/<工具名>/``；设置后不再使用仓库内默认位置。
+frozen（PyInstaller）下环境变量不参与，数据目录跟随可执行文件。
 
-拼接纪律：凡是把外部来的片段（插件 key、用户输入、上游字段）接进路径的地方，
+拼接纪律：凡是把外部来的片段（工具 ID、用户输入、上游字段）接进路径的地方，
 一律走 ``safe_join()``，不用 ``/`` 运算符裸拼。
 """
 from __future__ import annotations
@@ -57,16 +56,6 @@ def builtin_tools_dir() -> Path:
             return Path(meipass) / "BuiltinTools"
         return app_root() / "BuiltinTools"
     return _APP_DIR / "BuiltinTools"
-
-
-def plugin_root() -> Path:
-    """插件包扫描根目录；frozen 时优先使用随包分发的数据目录。"""
-    if is_frozen():
-        meipass = getattr(sys, "_MEIPASS", None)
-        if meipass and (Path(meipass) / "Plugin").is_dir():
-            return Path(meipass) / "Plugin"
-        return app_root() / "Plugin"
-    return _APP_DIR / "Plugin"
 
 
 def safe_join(root: str | Path, *parts: str | Path) -> Path:
@@ -134,18 +123,6 @@ def vault_dir() -> Path:
     return safe_join(app_root(), "Capabilities", "Accounts", "storage", "vault")
 
 
-def plugin_storage(key: str) -> Path:
-    """插件独占可写目录；``key`` 来自插件清单，必须与目录名一致。"""
-    if not key or key in (".", "..") or "/" in key or "\\" in key:
-        raise ValueError(f"非法插件 key：{key!r}")
-    if is_frozen():
-        return safe_join(app_root(), "plugins", key)
-    override = _data_override()
-    if override is not None:
-        return safe_join(override, "plugins", key)
-    return safe_join(app_root(), "Plugin", key, "storage")
-
-
 def tool_storage(tool_id: str) -> Path:
     """工具独占可写目录 ``data/storage/<作者>/<工具名>/``。
 
@@ -155,15 +132,3 @@ def tool_storage(tool_id: str) -> Path:
     if not isinstance(tool_id, str) or not _TOOL_ID_PATTERN.match(tool_id):
         raise ValueError(f"非法工具 ID：{tool_id!r}")
     return safe_join(data_dir(), "storage", *tool_id.split("/"))
-
-
-def web_static_dir() -> Path:
-    """前端静态根（含 index.html、app.js、style.css）。"""
-    if is_frozen():
-        meipass = getattr(sys, "_MEIPASS", None)
-        base = Path(meipass) if meipass else app_root()
-        return base / "web" / "static"
-    override = os.environ.get("PZHUTOOLS_STATIC_DIR")
-    if override:
-        return Path(override).resolve()
-    return _APP_DIR / "Plugin" / "dashboard" / "static"

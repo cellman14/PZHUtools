@@ -1,8 +1,7 @@
 """工具运行时异常：清单、加载、权限与能力错误。
 
-这些异常只属于新的工具运行时（P0.5）。旧插件的 ``PluginError`` 留在
-``Kernel.exceptions``，等 P1.4 删除旧插件后一起清理。HTTP 层统一把
-``ToolError`` 映射为 ``tool_error``（422），不新增错误码。
+这些异常只属于工具运行时。HTTP 层统一把 ``ToolError`` 映射为
+``tool_error``（422），不新增错误码。
 
 能力层自己的异常定义在 ``Capabilities/Errors.py``（Capabilities 不依赖
 Runtime）；这里统一重新导出，工具作者只需要从 ``Runtime`` 取类型。

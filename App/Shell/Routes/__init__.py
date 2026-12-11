@@ -2,7 +2,7 @@
 
 按模块拆成 Health / Auth / Data / Tools / Devices / Settings 六组，统一在
 ``register_routes(app)`` 里注册。所有新路由使用 ``Shell.Http`` 的信封；
-旧插件的蓝图由 ``Shell.App`` 另行注册，两者不共用序列化格式。
+Web 蓝图由 ``Shell.App`` 另行注册，不共用序列化格式。
 """
 from __future__ import annotations
 

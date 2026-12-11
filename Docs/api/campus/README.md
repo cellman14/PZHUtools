@@ -9,7 +9,8 @@
 
 两个站点都是公开页面：**无凭据、无 Cookie、无 token**。本项目对它们只读，
 请求频率受客户端限速约束，不构成登录数据源。实现位于 `App/Adapters/pzhunews/`，
-唯一入站面是 `Src/Boot/PzhuNewsBoot.py`；`App/Plugin/news/` 消费它并做归档。
+唯一入站面是 `Src/Boot/PzhuNewsBoot.py`；`Capabilities/Data` 消费它并写入
+SQLite 快照，内置工具 `news` 只经 `ctx.data.news()` 读取。
 
 ## 站点角色与数据形态
 
@@ -34,7 +35,7 @@
 - **超时**：连接 10s、读取 25s。
 - **编码**：UTF-8（含 BOM）优先，`gb18030` 兜底；错误页按
   `404|错误提示|页面未找到|not found` 识别。
-- **增量**：`App/Plugin/news/` 每轮每频道最多抓 2 页；整页都已归档即停止。
+- **增量**：`RefreshWorker` 每轮每频道最多抓 2 页；整页都已存在即停止。
   详情失败不中断频道抓取，该条目降级为 `partial` 并在下一轮重试。
 
 ## 抓取完整度（status）
@@ -50,8 +51,8 @@
 | `pdf_only` | 2 | 正文以嵌入 PDF 形式存在 |
 | `ok` | 3 | 正常文本正文 |
 
-去重键为 `(site, channel, native_id)`；`partial` 不会覆盖已有正文。归档文件为
-`App/Plugin/news/storage/{board,pdyw,tzgg}.json`（可重建，已 gitignore）。
+去重键为 `(site, channel, native_id)`；`partial` 不会覆盖已有正文。数据落在
+SQLite 的 `news` 表（`data/pzhutools.db`，可重建）。
 
 ## 能力与边界
 
@@ -64,8 +65,8 @@
 
 ## 与其它数据源的区别
 
-- 不属于 `App/Data/` 门面：公告公开、无凭据，且只有一个消费者（news 插件），
-  插件在 manifest 声明 `requires=("pzhunews",)` 后直接经 `PzhuNewsBoot` 使用。
-- 不涉及 Accounts/vault；失败只影响公告页，不影响登录态。
+- 属于 `Capabilities/Data` 门面的 L0 数据：公告公开、无凭据，由适配器抓取后
+  写入 SQLite，工具只读 `ctx.data.news()`。
+- 不涉及 Accounts/vault；失败只影响公告数据，不影响登录态。
 - 与学习通/教务/智行一样，全部端点已在 [`endpoints.md`](endpoints.md) 中给出
   方法、URL、参数、字段与错误语义；示例均为占位值。

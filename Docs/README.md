@@ -41,14 +41,8 @@ README → 总体设计第 1、2 节 → 安装
 **我是 AI 代理**
 AGENTS.md → 总体设计 → 模块划分 → 路线图 → 对应指南
 
-## 旧架构文档（仅供理解存量代码）
+## 运行与历史文档
 
-以下文档描述迁移前的实现，不代表目标设计。迁移完成后归档或重写。
-
-- `Reference/CurrentStatus.md` — 旧架构与接口现状
-- `Reference/PluginAPI.md` — 旧插件契约
-- `Reference/SystemRequirements.md` — 旧运行要求
-- `HowTo/运行与登录.md` — 旧版使用说明
-- `HowTo/编写与分享插件.md` — 旧插件教程
-- `Explanation/迁移与回退取舍.md` — 旧迁移决策
+- [运行与登录](HowTo/运行与登录.md) — 当前启动、登录、刷新与排障
+- [迁移与回退取舍](Explanation/迁移与回退取舍.md) — 关键取舍记录（已按工具运行时更新）
 - `api/` — 上游接口逆向记录（含 `dormitory/`、`workflow/`、`portal/`、`vsb-sites/` 等新增分组），站点全景见[校方站点清单](Reference/校方站点清单.md)

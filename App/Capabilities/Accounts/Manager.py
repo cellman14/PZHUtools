@@ -1,7 +1,7 @@
-"""账号模块统一入口：插件与路由只依赖 Manager，不直接持有 Vault 路径。
+"""账号模块统一入口：工具与路由只依赖 Manager，不直接持有 Vault 路径。
 
 依赖方向：Manager → providers/storage/session → Kernel 与 Adapters；
-本模块不 import Data/Plugin。
+本模块不 import Data/Runtime。
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class AccountManager:
         self._listeners: list[LoginListener] = []
         self._listeners_lock = threading.Lock()
 
-    # ── 登录成功通知（插件订阅，避免跨插件依赖）──────────────────
+    # ── 登录成功通知（刷新 worker 订阅）────────────────────────────
     def add_login_listener(self, listener: LoginListener) -> None:
         with self._listeners_lock:
             if listener not in self._listeners:

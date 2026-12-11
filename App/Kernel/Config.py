@@ -1,10 +1,9 @@
-"""进程生命周期内不变的配置：环境变量、生命周期常量与插件启停清单。
+"""进程生命周期内不变的配置：环境变量与生命周期常量。
 
 环境变量在 import 时一次性解析（与旧行为一致）。非法值不抛异常：回落到默认值
 并记一条 warning，避免一个打错的端口号让整个宿主起不来，同时也不至于静默。
 
-运行期可变的数据源配置属于运行数据，放在各插件 ``storage/``（例如
-``feed/sources_config.json``），不是本模块。
+运行期可变的数据源配置属于运行数据，放在 ``data/`` 下，不是本模块。
 """
 from __future__ import annotations
 
@@ -43,15 +42,6 @@ LOG_FORMAT = _env_str("PZHUTOOLS_LOG_FORMAT", "kv").lower()
 QR_SESSION_TTL = 300.0
 ZX_LOGIN_TTL = 300.0
 
-FEED_FLUSH_INTERVAL = 0.5
-TODO_POLL_SEC = 3600
-INBOX_POLL_SEC = 1800
-
-JWCI_CACHE_FILE_NAME = "jwci_schedule_cache.json"
-ZX_CACHE_FILE_NAME = "zx_schedule_cache.json"
-
-NEWS_REFRESH_SEC = 1800
-
 # 能力层后台刷新节奏（秒）：数据变化慢，不按实时请求上游。
 DATA_REFRESH_TODOS_SEC = 7200
 DATA_REFRESH_HISTORY_SEC = 86400
@@ -63,7 +53,3 @@ DATA_REFRESH_NEWS_SEC = 7200
 # 手动/查看触发的冷却：课表 10 分钟，其余 30 秒，防止连点打上游。
 DATA_REFRESH_SCHEDULE_COOLDOWN_SEC = 600
 DATA_REFRESH_COOLDOWN_SEC = 30
-
-# 插件启停清单：卸载或临时停用插件时，把它的 key 加进来即可；
-# 加载器只看这份清单，不需要改发现逻辑或 Main.py。
-DISABLED_PLUGINS: frozenset[str] = frozenset()

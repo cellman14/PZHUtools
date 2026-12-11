@@ -35,22 +35,23 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   已安装的社区工具放 `data/tools/<工具名>/`，`serve` 与内置目录一起扫描；
   考试倒计时是社区工具 `cellman14/exam-countdown`（`data/tools/exam-countdown/`），
   提供首页卡片、手动考试与考前提醒，不再作为内置工具分发。
-  旧 `App/Plugin/` 插件运行时仍保留，面板继续可用；新功能一律写工具，
-  不再新增插件。
+- 旧插件系统（P1.4）已删除：`App/Plugin/`、`Runtime/Plugin.py`、旧清单/上下文/
+  加载器与 `/api/plugins` 全部移除，仓库只保留工具这一种扩展单元。旧 JSON 分片
+  仍可由 `Capabilities/Data/LegacyImport.py` 一次性读入 SQLite。
 - Shell（P0.6）已完成：`App/Shell/App.py` 是唯一的 Flask 应用工厂，
   `App/Shell/Routes/` 提供模块划分第 6 节的全部 API，`App/Shell/Origin.py`
-  负责本机与配对设备来源校验。`Runtime/Factory.py` 与
-  `Kernel/network/Origin.py` 已删除；旧插件蓝图仍由新工厂注册，P1.4 之前
-  面板保持可用。
-- 测试（P0.7）已完成：`Tests/Plugin/PluginBoundaryTest.py` 守护分层依赖、
+  负责本机与配对设备来源校验。`Runtime/Factory.py`、`Kernel/network/Origin.py`
+  与旧插件运行时的路由装配均已删除。
+- 测试（P0.7）已完成：`Tests/Runtime/LayerBoundaryTest.py` 守护分层依赖、
   Kernel 渠道名与工具隔离；`Tests/Shell/DataLevelTest.py` 守护六个数据端点与
   模型的 `level`，并验证 L2 凭据不出站；`Tests/Core/SqliteTest.py` 守护表、
   索引、唯一约束与迁移回滚；`Tests/Data/` 的适配器夹具测试保留，
   `AdapterParserFixtureTest.py` 覆盖课表与官网公告解析。P1 工具 SDK 已收尾，
   P1.10 刷新收口已完成：`RefreshWorker` 后台写快照，`POST /api/data/refresh`
   供手动触发，测试见 `Tests/Data/RefreshWorkerTest.py` 与
-  `Tests/Data/NewsRefreshTest.py`。P2（安装器、registry、前端接入）未开始。
-- **设计文档描述目标状态，是改动的唯一依据。** 旧文档（`Docs/Reference/`、`Docs/HowTo/`、`Docs/Explanation/`、`Docs/api/`）只用于理解存量代码。
+  `Tests/Data/NewsRefreshTest.py`。P2（安装器、registry、商店）未开始。
+- **设计文档描述目标状态，是改动的唯一依据。** `Docs/api/` 记录上游接口与逆向事实，
+  `Docs/Guides/` 是工具作者契约；两者与实现不一致按 bug 处理。
 - 不要在缺少设计文档的情况下扩展架构。先改设计，再改代码。
 
 ## 2. 项目一句话
@@ -113,7 +114,7 @@ Adapters     chaoxing · jwci · zx · pzhunews · dormitory
 
 `App/Shell/` 已随 P0.6 建立，HTTP 入口在 `App/Shell/App.py`；
 内置工具自 P1.4 起运行在 `Runtime` 上，`dev` 模式由 `App/Shell/Cli.py` 提供。
-旧 `App/Plugin/` 仅保留存量插件，不再新增插件。
+工具是唯一的扩展单元，不存在第二套插件运行时。
 
 社区工具安装到运行数据目录，不进仓库。仓库内只有内置工具与示例。
 
@@ -195,7 +196,7 @@ ui = ["page"]              # page / card / settings / iframe
   卡片里的动作由宿主调用并重取卡片。
 - 工具箱只提供开关与状态，不提供工具页面入口。工具内容由宿主在对应接入点
   呈现：首页卡片，以及宿主的独立接入页（侧边栏「校内导航」消费 links 的
-  Schema 页面；「格式转换」用沙箱 iframe 承载社区插件 `pzhutools/toolbox`，
+  Schema 页面；「格式转换」用沙箱 iframe 承载社区工具 `pzhutools/toolbox`，
   未启用时隐藏入口、直接访问引导到工具箱）；页面路由保留给宿主调用，
   不要在工具箱里另加入口。
 - `ui = ["iframe"]` 的工具用自带页面：`static/index.html` 是入口，宿主挂到

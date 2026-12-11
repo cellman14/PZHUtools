@@ -43,7 +43,7 @@ if (-not $SkipBuild) {
     & $Python -c "import PyInstaller" 2>$null
     if ($LASTEXITCODE -ne 0) { throw "当前 Python 没有 PyInstaller：$Python -m pip install pyinstaller" }
     New-Item -ItemType Directory -Path $preserve -Force | Out-Null
-    foreach ($name in @("vault", "plugins")) {
+    foreach ($name in @("vault", "data")) {
         $src = Join-Path "dist\PZHUtools" $name
         if (Test-Path $src) {
             $dst = Join-Path $preserve $name
@@ -55,7 +55,7 @@ if (-not $SkipBuild) {
     if (Test-Path "dist\PZHUtools") { throw "无法清理 dist\PZHUtools，请先关闭正在运行的程序" }
     & $Python -m PyInstaller "PZHUtools.spec" --noconfirm --clean
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller 构建失败" }
-    foreach ($name in @("vault", "plugins")) {
+    foreach ($name in @("vault", "data")) {
         $src = Join-Path $preserve $name
         if (Test-Path $src) {
             Move-Item $src (Join-Path "dist\PZHUtools" $name) -Force
@@ -66,24 +66,19 @@ if (-not $SkipBuild) {
 
 if (-not (Test-Path "dist\PZHUtools\PZHUtools.exe")) { throw "缺少 dist\PZHUtools\PZHUtools.exe" }
 
-$pluginTarget = "dist\PZHUtools\Plugin"
-Remove-Item $pluginTarget -Recurse -Force -ErrorAction SilentlyContinue
-Copy-Item "App\Plugin" $pluginTarget -Recurse -Force
-Get-ChildItem $pluginTarget -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
-Get-ChildItem $pluginTarget -Recurse -Directory -Filter "storage" | Remove-Item -Recurse -Force
 Copy-Item "LICENSE" "dist\PZHUtools" -Force
 Copy-Item "使用说明.txt" "dist\PZHUtools" -Force
 
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $stage | Out-Null
 
-$skip = @("vault", "plugins", "README.md")
+$skip = @("vault", "data", "README.md")
 Get-ChildItem "dist\PZHUtools" -Force | Where-Object { $_.Name -notin $skip } | ForEach-Object {
     Copy-Item $_.FullName $stage -Recurse -Force
 }
 
 $leaks = Get-ChildItem $stage -Recurse -File | Where-Object {
-    $_.FullName -match "\\vault\\|\\plugins\\|cookies|_token\.json|credentials\.bin$"
+    $_.FullName -match "\\vault\\|\\data\\|cookies|_token\.json|credentials\.bin$"
 }
 if ($leaks) {
     $leaks | ForEach-Object { Write-Host "LEAK: $($_.FullName)" }

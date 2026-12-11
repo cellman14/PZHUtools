@@ -1,4 +1,4 @@
-"""Adapters 异常 → Kernel 异常的翻译点：插件与路由只处理 AppError。
+"""Adapters 异常 → Kernel 异常的翻译点：工具与路由只处理 AppError。
 
 门面在调用 Adapters 的边界处使用这两个函数：
 登录态缺失/过期 → ``AuthRequired``（401），其余上游失败 → ``UpstreamError``（502）。

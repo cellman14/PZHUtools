@@ -38,9 +38,9 @@
 
 ## 敏感数据边界
 
-- 所有真实凭据只存本机 vault（`App/Accounts/storage/vault/`）或插件 storage，
+- 所有真实凭据只存本机 vault（`App/Capabilities/Accounts/storage/vault/`）或工具 storage，
   已 gitignore；本文全部示例均为占位值。
-- 插件/文档分享时同样适用：不要附带自己的 Cookie、token。
+- 工具/文档分享时同样适用：不要附带自己的 Cookie、token。
 
 ## 相关实现位置
 

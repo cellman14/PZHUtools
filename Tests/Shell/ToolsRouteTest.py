@@ -78,7 +78,6 @@ class ToolsRouteTest(unittest.TestCase):
             tools=self.toolbox.runtime,
             vault=self.vault,
             db_path=self.db,
-            plugin_root=self.tmp / "no-plugins",
         )
         self.client = self.app.test_client()
 

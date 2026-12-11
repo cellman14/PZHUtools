@@ -1,9 +1,8 @@
-"""应用工厂：新路由表、统一信封、no-store 与旧面板兼容层。"""
+"""应用工厂：路由表、统一信封与 no-store。"""
 from __future__ import annotations
 
-from Tests.Shell.support import APP, ShellTestBase
+from Tests.Shell.support import ShellTestBase
 from Kernel import Schema
-from Shell.App import create_app
 
 NEW_ROUTES = {
     ("/api/health", "GET"), ("/api/status", "GET"),
@@ -28,14 +27,6 @@ NEW_ROUTES = {
     ("/api/devices/pair/start", "POST"), ("/api/devices/pair/confirm", "POST"),
     ("/api/devices", "GET"), ("/api/devices/<device_id>", "DELETE"),
 }
-
-LEGACY_ROUTES = {
-    ("/", "GET"), ("/api/time", "GET"), ("/api/sources", "GET"),
-    ("/api/plugins", "GET"), ("/api/pending", "GET"), ("/api/messages", "GET"),
-    ("/api/feed/items", "GET"), ("/api/qr/start", "POST"),
-    ("/api/login/password", "POST"),
-}
-
 
 def _routes(app):
     found = set()
@@ -92,29 +83,3 @@ class RouteTableTest(ShellTestBase):
         response = self.client.post("/api/tools/cellman14%2Ftodo/enable")
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.body(response)["error"]["code"], "tool_error")
-
-
-class LegacyCompatibilityTest(ShellTestBase):
-    def setUp(self):
-        super().setUp()
-        self.app = create_app(
-            self.accounts, self.sources,
-            capabilities=self.capabilities, tools=self.tools,
-            vault=self.vault, db_path=self.db, plugin_root=APP / "Plugin",
-        )
-        self.client = self.app.test_client()
-
-    def test_legacy_routes_preserved(self):
-        missing = LEGACY_ROUTES - _routes(self.app)
-        self.assertEqual(missing, set())
-
-    def test_dashboard_index_still_served(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"<!DOCTYPE", response.data[:200].upper())
-
-    def test_legacy_time_response_is_not_envelope(self):
-        body = self.client.get("/api/time").get_json()
-        self.assertTrue(body["ok"])
-        self.assertIn("iso", body)
-        self.assertNotIn("meta", body)

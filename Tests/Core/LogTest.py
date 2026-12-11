@@ -46,15 +46,15 @@ class _LogTestBase(unittest.TestCase):
 
 class KvFormatTest(_LogTestBase):
     def test_component_and_event_present(self):
-        Log.get_logger("runtime.loader").info("plugin_loaded", state="loaded")
+        Log.get_logger("runtime.loader").info("tool_enabled", state="enabled")
         line = self.lines()[-1]
         self.assertIn("runtime.loader", line)
-        self.assertIn("event=plugin_loaded", line)
+        self.assertIn("event=tool_enabled", line)
         self.assertIn("INFO", line)
 
     def test_tool_id_filled_from_logger(self):
-        Log.get_logger("plugin.feed", tool_id="feed").info("pulled")
-        self.assertEqual(self.last_fields()["tool_id"], "feed")
+        Log.get_logger("runtime.loader", tool_id="pzhutools/news").info("pulled")
+        self.assertEqual(self.last_fields()["tool_id"], "pzhutools/news")
 
     def test_request_id_from_context(self):
         with Log.request_context("req-42"):
@@ -93,11 +93,11 @@ class KvFormatTest(_LogTestBase):
 class JsonFormatTest(_LogTestBase):
     def test_json_is_parseable(self):
         Log.configure(level="debug", fmt="json", stream=self.stream)
-        Log.get_logger("runtime.loader", tool_id="feed").info("plugin_loaded", version="1.0.0")
+        Log.get_logger("runtime.loader", tool_id="pzhutools/news").info("tool_enabled", version="1.0.0")
         payload = json.loads(self.lines()[-1])
         self.assertEqual(payload["component"], "runtime.loader")
-        self.assertEqual(payload["event"], "plugin_loaded")
-        self.assertEqual(payload["tool_id"], "feed")
+        self.assertEqual(payload["event"], "tool_enabled")
+        self.assertEqual(payload["tool_id"], "pzhutools/news")
         self.assertEqual(payload["version"], "1.0.0")
         self.assertIn("ts", payload)
         self.assertIn("level", payload)

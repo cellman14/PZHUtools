@@ -84,7 +84,7 @@
 - 登录被拒 → `JwciLoginRejected`（App → `AuthRequired`）；
   要求验证码 → `JwciCaptchaRequired`（App → `ConfigError`，登录无法继续）。
 - 学期写错通常得到空课表，而不是报错；界面应提示核对学期。
-- 周锚点（第 1 周周一）不在本库计算，由课表插件按用户输入保存。
+- 周锚点（第 1 周周一）不在本库计算，由课表能力按用户输入保存。
 
 ## 验证建议
 

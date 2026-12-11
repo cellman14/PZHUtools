@@ -1,45 +1,14 @@
-"""上下文：旧插件与工具能接触到的稳定面。
+"""工具上下文：工具能接触到的稳定面。
 
-旧插件：``ctx.config`` 是 Kernel 的只读常量模块，``ctx.paths`` 是三个只读路径根；
-``ctx.accounts`` 是 Accounts/Manager；``ctx.data`` 是三个 Data 门面；
-``ctx.storage_dir`` 是插件独占可写目录；``ctx.logger`` 是结构化日志门面。
-
-工具（P0.5 起）：``ToolContext`` 按 ``tool.toml`` 的 ``[requires]`` 构建，
-只暴露已声明且宿主已实现的能力；访问未声明能力抛 ``CapabilityNotDeclared``。
+``ToolContext`` 按 ``tool.toml`` 的 ``[requires]`` 构建，只暴露已声明且宿主已
+实现的能力；访问未声明能力抛 ``CapabilityNotDeclared``。
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
-from pathlib import Path
-from types import ModuleType
 
-from Capabilities.Accounts.Manager import AccountManager
-from Capabilities.Data import DataSources
-from Kernel.Log import StructuredLogger
 from Runtime.Errors import CapabilityNotDeclared, ToolError
-from Runtime.Manifest import PluginManifest
 from Runtime.Permissions import CAPABILITY_NAMES, Permissions
-
-
-@dataclass(frozen=True)
-class PluginPaths:
-    """插件可见的只读路径根；不含 vault 与插件 storage 细节。"""
-
-    app_root: Path
-    project_root: Path
-    library_root: Path
-
-
-@dataclass(frozen=True)
-class PluginContext:
-    manifest: PluginManifest
-    config: ModuleType
-    paths: PluginPaths
-    accounts: AccountManager
-    data: DataSources
-    storage_dir: Path
-    logger: StructuredLogger
 
 
 class ToolContext:
@@ -109,4 +78,4 @@ class ToolContext:
         )
 
 
-__all__ = ["PluginContext", "PluginPaths", "ToolContext"]
+__all__ = ["ToolContext"]

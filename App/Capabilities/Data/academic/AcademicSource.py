@@ -1,6 +1,6 @@
 """教务系统门面：按学期读取理论与实验课表、学生考试安排。
 
-只读；课表缓存不在这里（归 schedule 插件）。登录态来自 vault 的 Cookie 文件；
+只读；课表缓存不在这里（归 Data 能力的快照层）。登录态来自 vault 的 Cookie 文件；
 Cookie 过期时请 Accounts 用本机已保存的账密续期一次，凭据读写不经过本模块。
 学期为空抛 ``ConfigError``，登录失效抛 ``AuthRequired``，读取失败抛 ``UpstreamError``。
 """

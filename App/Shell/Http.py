@@ -4,9 +4,6 @@
 
 - 成功 ``{"ok": true, "data": ..., "error": null, "meta": {"ts": ...}}``；
 - 失败 ``{"ok": false, "data": null, "error": {"code": ..., "message": ...}}``。
-
-旧插件路由继续用 ``Runtime.json_response`` 的非信封格式，保证现有面板不回归；
-只有 ``/api`` 下的新路由使用本模块的信封。
 """
 from __future__ import annotations
 
@@ -20,7 +17,6 @@ from Kernel.exceptions import AppError, AuthRequired, ConfigError, UpstreamError
 
 #: ``app.extensions`` 的键；路由只经这里取宿主装配的对象。
 CAPABILITIES_KEY = "pzhutools_capabilities"
-MANAGER_KEY = "pzhutools_plugins"
 ACCOUNTS_KEY = "pzhutools_accounts"
 DATA_KEY = "pzhutools_data"
 TOOLS_KEY = "pzhutools_tools"
@@ -117,7 +113,7 @@ def optional_extension(name: str) -> Any | None:
 
 __all__ = [
     "ACCOUNTS_KEY", "CAPABILITIES_KEY", "DATA_KEY", "DB_PATH_KEY", "DEVICES_KEY",
-    "ERROR_STATUS", "MANAGER_KEY", "REFRESH_WORKER_KEY", "STUDY_WORKER_KEY", "TOOLS_KEY",
+    "ERROR_STATUS", "REFRESH_WORKER_KEY", "STUDY_WORKER_KEY", "TOOLS_KEY",
     "ApiError", "extension",
     "fail_response", "ok_response", "optional_extension", "response_for_error",
 ]

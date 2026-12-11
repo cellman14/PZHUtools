@@ -1,7 +1,7 @@
 """跨层共享内核：配置、路径、日志、时钟、原子写、SQLite 与异常。
 
 依赖方向：``Kernel`` 不 import 任何上层（``Adapters``/``Capabilities``/``Runtime``/
-``Plugin``），也不认识任何渠道名。上层只能依赖本包的公开面：
+``Shell``），也不认识任何渠道名。上层只能依赖本包的公开面：
 
 - ``Config`` —— 环境变量与生命周期常量（``from Kernel import Config``）
 - ``Paths``  —— 运行数据路径解析与 ``safe_join``（``from Kernel import Paths``）

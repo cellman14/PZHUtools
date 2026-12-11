@@ -21,7 +21,6 @@ def _no_env():
     patcher = patch.dict(os.environ, {}, clear=False)
     patcher.start()
     os.environ.pop("PZHUTOOLS_DATA_DIR", None)
-    os.environ.pop("PZHUTOOLS_STATIC_DIR", None)
     return patcher
 
 
@@ -34,34 +33,24 @@ class DefaultLayoutTest(unittest.TestCase):
         self.assertEqual(Paths.app_root(), APP)
         self.assertEqual(Paths.project_root(), ROOT)
         self.assertEqual(Paths.library_root(), APP / "Adapters")
-        self.assertEqual(Paths.plugin_root(), APP / "Plugin")
         self.assertEqual(Paths.builtin_tools_dir(), APP / "BuiltinTools")
         self.assertEqual(Paths.community_tools_dir(), ROOT / "data" / "tools")
         self.assertEqual(Paths.tool_roots(), [APP / "BuiltinTools", ROOT / "data" / "tools"])
 
-    def test_vault_and_plugin_storage_are_gitignored_locations(self):
+    def test_vault_and_tool_storage_are_gitignored_locations(self):
         self.assertEqual(Paths.vault_dir(), APP / "Capabilities" / "Accounts" / "storage" / "vault")
-        self.assertEqual(Paths.plugin_storage("feed"), APP / "Plugin" / "feed" / "storage")
-
-    def test_bad_plugin_key_rejected(self):
-        for key in ("", ".", "..", "a/b", "a\\b"):
-            with self.assertRaises(ValueError, msg=key):
-                Paths.plugin_storage(key)
-
-    def test_static_served_from_dashboard_plugin(self):
-        self.assertEqual(Paths.web_static_dir(), APP / "Plugin" / "dashboard" / "static")
+        self.assertEqual(Paths.tool_storage("cellman14/exam-countdown"), ROOT / "data" / "storage" / "cellman14" / "exam-countdown")
 
 
 class EnvOverrideTest(unittest.TestCase):
-    def test_data_override_splits_vault_and_plugins(self):
+    def test_data_override_splits_vault_and_tools(self):
         with patch.dict(os.environ, {"PZHUTOOLS_DATA_DIR": str(ROOT / "run")}):
             self.assertEqual(Paths.vault_dir(), ROOT / "run" / "vault")
-            self.assertEqual(Paths.plugin_storage("news"), ROOT / "run" / "plugins" / "news")
+            self.assertEqual(
+                Paths.tool_storage("pzhutools/news"),
+                ROOT / "run" / "storage" / "pzhutools" / "news",
+            )
             self.assertEqual(Paths.community_tools_dir(), ROOT / "run" / "tools")
-
-    def test_static_override(self):
-        with patch.dict(os.environ, {"PZHUTOOLS_STATIC_DIR": str(ROOT / "Docs")}):
-            self.assertEqual(Paths.web_static_dir(), ROOT / "Docs")
 
 
 class FrozenLayoutTest(unittest.TestCase):
@@ -78,8 +67,10 @@ class FrozenLayoutTest(unittest.TestCase):
     def test_data_follows_executable(self):
         self.assertEqual(Paths.app_root(), self.base)
         self.assertEqual(Paths.vault_dir(), self.base / "vault")
-        self.assertEqual(Paths.plugin_storage("feed"), self.base / "plugins" / "feed")
-        self.assertEqual(Paths.plugin_root(), self.base / "Plugin")
+        self.assertEqual(
+            Paths.tool_storage("pzhutools/news"),
+            self.base / "data" / "storage" / "pzhutools" / "news",
+        )
         self.assertEqual(Paths.builtin_tools_dir(), self.base / "BuiltinTools")
         self.assertEqual(Paths.community_tools_dir(), self.base / "data" / "tools")
 
@@ -97,15 +88,9 @@ class FrozenLayoutTest(unittest.TestCase):
         with patch.dict(os.environ, {"PZHUTOOLS_DATA_DIR": str(ROOT / "run")}):
             self.assertEqual(Paths.vault_dir(), self.base / "vault")
 
-    def test_static_from_bundle_or_exe_dir(self):
-        with patch.object(sys, "_MEIPASS", str(ROOT / "bundle"), create=True):
-            self.assertEqual(Paths.web_static_dir(), ROOT / "bundle" / "web" / "static")
-        with patch.object(sys, "_MEIPASS", None, create=True):
-            self.assertEqual(Paths.web_static_dir(), self.base / "web" / "static")
-
 
 class SafeJoinTest(unittest.TestCase):
-    """``safe_join`` 是插件路径的唯一拼接入口，逃逸必须在这里被挡住。"""
+    """``safe_join`` 是外部片段进入路径的唯一拼接入口，逃逸必须在这里被挡住。"""
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp()).resolve()
@@ -129,12 +114,14 @@ class SafeJoinTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Paths.safe_join(self.root, "C:/Windows")
 
-    def test_plugin_storage_uses_safe_join(self):
+    def test_tool_storage_uses_safe_join(self):
         self.assertEqual(
-            Paths.plugin_storage("feed"), APP / "Plugin" / "feed" / "storage"
+            Paths.tool_storage("pzhutools/news"),
+            ROOT / "data" / "storage" / "pzhutools" / "news",
         )
-        with self.assertRaises(ValueError):
-            Paths.plugin_storage("../escape")
+        for tool_id in ("../escape", "pzhutools/../../escape", "no-slash", "a/b/c"):
+            with self.assertRaises(ValueError, msg=tool_id):
+                Paths.tool_storage(tool_id)
 
 
 if __name__ == "__main__":

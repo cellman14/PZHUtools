@@ -1,11 +1,7 @@
-"""清单解析：旧插件 ``manifest.py`` 与工具 ``tool.toml``。
+"""工具清单解析：``tool.toml`` 由 ``ToolManifest`` 解析。
 
-旧插件（P1.4 前保留）：每个插件在 ``manifest.py`` 里导出 ``MANIFEST``，
-``api_version`` 必须等于 ``PLUGIN_API_VERSION``。
-
-工具（P0.5 起）：``tool.toml`` 由 ``ToolManifest`` 解析，``api`` 必须等于
-``TOOL_API_VERSION``。``api = 1`` 内只允许新增，未知字段只记 warning 不拒绝，
-保证旧宿主能加载使用新字段的新工具。
+``api`` 必须等于 ``TOOL_API_VERSION``。``api = 1`` 内只允许新增，未知字段只记
+warning 不拒绝，保证旧宿主能加载使用新字段的新工具。
 """
 from __future__ import annotations
 
@@ -15,59 +11,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from Kernel.exceptions import PluginError
 from Kernel.Log import get_logger
 from Runtime.Errors import ManifestError
 from Runtime.Permissions import Permissions
 
-PLUGIN_API_VERSION = 1
 TOOL_API_VERSION = 1
 
 _log = get_logger("runtime.manifest")
-
-_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
-
-
-@dataclass(frozen=True)
-class PluginManifest:
-    key: str
-    name: str
-    version: str
-    api_version: int = PLUGIN_API_VERSION
-    author: str = ""
-    description: str = ""
-    requires: tuple[str, ...] = field(default_factory=tuple)
-    static_url_path: str | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.key, str) or not _KEY_PATTERN.match(self.key):
-            raise PluginError(
-                f"插件 key 非法：{self.key!r}（须为小写字母开头的 [a-z0-9_]，最长 40）"
-            )
-        if not str(self.name or "").strip():
-            raise PluginError(f"插件 {self.key} 缺少 name")
-        if not str(self.version or "").strip():
-            raise PluginError(f"插件 {self.key} 缺少 version")
-        if self.api_version != PLUGIN_API_VERSION:
-            raise PluginError(
-                f"插件 {self.key} 的 api_version={self.api_version} 与本程序 "
-                f"{PLUGIN_API_VERSION} 不兼容，请更新插件"
-            )
-        if isinstance(self.requires, list):
-            object.__setattr__(self, "requires", tuple(self.requires))
-        if not isinstance(self.requires, tuple) or any(
-            not isinstance(item, str) or not item for item in self.requires
-        ):
-            raise PluginError(f"插件 {self.key} 的 requires 必须是字符串元组")
-        if self.static_url_path is not None:
-            if not isinstance(self.static_url_path, str) or not self.static_url_path.startswith("/"):
-                raise PluginError(
-                    f"插件 {self.key} 的 static_url_path 必须以 / 开头"
-                )
-            object.__setattr__(self, "static_url_path", self.static_url_path.rstrip("/") or "/")
-
-
-# ── 工具清单（P0.5） ──────────────────────────────────────────────
 
 _TOOL_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")
 _VERSION_PATTERN = re.compile(
@@ -227,8 +177,6 @@ def load_tool_manifest(path: str | Path) -> ToolManifest:
 
 
 __all__ = [
-    "PLUGIN_API_VERSION",
-    "PluginManifest",
     "TOOL_API_VERSION",
     "ToolManifest",
     "load_tool_manifest",

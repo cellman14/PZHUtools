@@ -1,7 +1,7 @@
 """数据源门面基类：只读、不登录、不落凭据。
 
 门面经 Accounts 的 Vault 读取已保存的登录态，经 Adapters 的 Boot 表面读取数据；
-依赖方向 Data → Accounts → Kernel 与 Data → Adapters，不依赖 Flask 或 Plugin。
+依赖方向 Data → Accounts → Kernel 与 Data → Adapters，不依赖 Flask 或 Runtime。
 """
 from __future__ import annotations
 
