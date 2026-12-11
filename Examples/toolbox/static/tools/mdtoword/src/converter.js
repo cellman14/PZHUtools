@@ -5,6 +5,9 @@
   var MDW_DOC_FONT = { ascii: "Microsoft YaHei", hAnsi: "Microsoft YaHei", eastAsia: "Microsoft YaHei", cs: "Microsoft YaHei" };
   var MDW_DOC_CODE_FONT = { ascii: "Consolas", hAnsi: "Consolas", eastAsia: "Microsoft YaHei", cs: "Consolas" };
   var MDW_DOC_HEADING_SIZES = { 1: 32, 2: 28, 3: 24, 4: 22, 5: 21, 6: 20 };
+  /* 图片在 A4 正文（约 600px 宽）内的最大占位，超出按比例缩小 */
+  var MDW_IMAGE_MAX_WIDTH = 600;
+  var MDW_IMAGE_MAX_HEIGHT = 720;
 
   /* 代码块卡片：底色、边框、内边距与行距；尺寸单位为 twip，边框宽度为 1/8 pt */
   var MDW_CODE_BOX = {
@@ -169,6 +172,12 @@
       }
       if (token.type === "image") {
         stats.images += 1;
+        var embedded = mdwMdEmbedFileImage(token, stats);
+        if (embedded) {
+          stats.imagesEmbedded += 1;
+          runs.push(embedded);
+          return;
+        }
         var alt = mdwMdPlaceholdersToText(mdwMdDecodeEntities(token.text || ""), stats.mathItems);
         runs.push(mdwMdRun("[图片" + (alt ? "：" + alt : "") + "]", { italics: true, color: "647D83" }));
         return;
@@ -184,6 +193,48 @@
       if (token.text) mdwMdPushTextRuns(runs, mdwMdDecodeEntities(token.text), current, stats);
     });
     return runs;
+  }
+
+  /* 把 `![](本地图片名)` 换成真正嵌入的 Word 图片；找不到本地文件时返回 null，
+     调用方退回 [图片] 占位。图片来自「添加图片」按钮选中的本地文件，
+     已在 files.js 里统一转成 PNG 字节。 */
+  function mdwMdImageBytes(image) {
+    if (!image || !image.bytes) return null;
+    var bytes = image.bytes;
+    if (bytes instanceof Uint8Array) return bytes;
+    if (typeof ArrayBuffer !== "undefined" && bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
+    if (Array.isArray(bytes)) return new Uint8Array(bytes);
+    return null;
+  }
+
+  function mdwMdEmbedFileImage(token, stats) {
+    var registry = stats.imageRegistry || global.MDWImages;
+    if (!registry || typeof registry.get !== "function") return null;
+    var image = registry.get(String(token.href || "").trim());
+    var bytes = mdwMdImageBytes(image);
+    if (!bytes) return null;
+    var D = global.docx;
+    if (!D || !D.ImageRun) return null;
+    var width = Number(image.width) || 0;
+    var height = Number(image.height) || 0;
+    if (!width || !height) {
+      width = 480;
+      height = 360;
+    }
+    var scale = Math.min(1, MDW_IMAGE_MAX_WIDTH / width, MDW_IMAGE_MAX_HEIGHT / height);
+    var label = String(image.name || "");
+    try {
+      return new D.ImageRun({
+        data: bytes,
+        transformation: {
+          width: Math.max(24, Math.round(width * scale)),
+          height: Math.max(24, Math.round(height * scale))
+        },
+        altText: { title: label, description: label, name: label }
+      });
+    } catch (error) {
+      return null;
+    }
   }
 
   function mdwMdPlaceholdersToText(value, mathItems) {
@@ -498,7 +549,17 @@
       if (!MDWMath || typeof MDWMath.extract !== "function") throw new Error("公式组件加载失败，请刷新页面重试。");
       var math = MDWMath.extract(String(markdown || ""));
       var tokens = global.marked.lexer(math.text, { gfm: true });
-      var state = { images: 0, tables: 0, html: 0, math: 0, mathItems: math.items, numberingConfigs: [], orderCount: 0 };
+      var state = {
+        images: 0,
+        imagesEmbedded: 0,
+        tables: 0,
+        html: 0,
+        math: 0,
+        mathItems: math.items,
+        imageRegistry: (meta && meta.images) || global.MDWImages,
+        numberingConfigs: [],
+        orderCount: 0
+      };
       var children = mdwMdBlocks(tokens, state);
       var title = (meta && meta.title) || mdwMdTitleFromTokens(tokens, state.mathItems) || "未命名文档";
       var options = {
@@ -533,7 +594,9 @@
   function mdwMdResultMessage(stats) {
     var notes = [];
     if (stats.math) notes.push(stats.math + " 处公式已转为 Word 公式");
-    if (stats.images) notes.push(stats.images + " 张图片用 [图片] 占位");
+    if (stats.imagesEmbedded) notes.push(stats.imagesEmbedded + " 张图片已嵌入正文");
+    var missing = (stats.images || 0) - (stats.imagesEmbedded || 0);
+    if (missing > 0) notes.push(missing + " 张图片没找到本地文件，用 [图片] 占位");
     if (stats.tables) notes.push(stats.tables + " 个表格转为纯文本行");
     if (stats.html) notes.push("忽略 " + stats.html + " 处原始 HTML");
     return notes.length ? notes.join("；") + "。" : "";

@@ -150,6 +150,13 @@ export const demoTools: ToolRecord[] = [
     capabilities: { data: ['schedule', 'exam'], storage: ['kv'], jobs: true, notify: true, ui: ['page', 'card'] },
     pages: [{ name: 'index', title: '考试倒计时' }, { name: 'card', title: '考试倒计时' }],
   },
+  {
+    id: 'pzhutools/toolbox', name: '格式转换', version: '0.1.0', api: 1, state: 'enabled',
+    source: 'community',
+    summary: 'Word / Excel / HTML / TXT 与 Markdown 互转，全部在浏览器内完成',
+    capabilities: { ui: ['iframe'] },
+    presentation: { label: '格式转换', group: 'platform', icon: 'convert', order: 40 },
+  },
 ];
 
 const demoSummary = {

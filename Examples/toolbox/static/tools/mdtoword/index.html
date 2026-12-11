@@ -32,7 +32,7 @@
         <button class="button button-ghost" id="sample-button" type="button">载入示例</button>
         <button class="button button-ghost" id="clear-button" type="button">清空</button>
         <button class="button button-ghost" id="meta-button" type="button" hidden>论文信息</button>
-        <button class="button button-ghost" id="image-button" type="button" hidden>
+        <button class="button button-ghost" id="image-button" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 3.5 3.5L16 12l4 4"/></svg>
           添加图片
         </button>
@@ -54,6 +54,10 @@
               <option value="utf-8">UTF-8</option>
               <option value="gb18030">GB18030 / GBK</option>
             </select>
+          </label>
+          <label class="field field-name" for="output-name">
+            <span>输出名称</span>
+            <input id="output-name" type="text" spellcheck="false" autocomplete="off" placeholder="留空则按模板自动命名">
           </label>
         </div>
       </div>
@@ -93,7 +97,7 @@
       </div>
 
       <div class="action-bar">
-        <p class="hint" id="action-hint">支持标题、列表、代码、链接与 LaTeX 公式；表格导出为纯文本行，图片保留占位符。</p>
+        <p class="hint" id="action-hint">支持标题、列表、代码、链接、LaTeX 公式与本地图片；表格导出为纯文本行。</p>
         <button class="button button-primary" id="generate-button" type="button">生成 Word</button>
       </div>
       <p class="status" id="status" role="status" hidden></p>
@@ -104,8 +108,12 @@
           <strong id="result-name">文档.docx</strong>
           <span id="result-note">Word 文档已生成。</span>
           <span class="result-hint" id="result-hint" hidden>首次在 Word 中打开请更新域：Ctrl+A → F9，再更新目录。</span>
+          <span class="result-hint" id="save-hint" hidden>沙箱页面不能选择保存目录，请用「下载 .docx」，目录由浏览器决定。</span>
         </div>
-        <button class="button button-primary button-small" id="download-button" type="button">下载 .docx</button>
+        <div class="result-actions">
+          <button class="button button-ghost button-small" id="save-as-button" type="button" hidden>保存到…</button>
+          <button class="button button-primary button-small" id="download-button" type="button">下载 .docx</button>
+        </div>
       </section>
 
       <section class="audit" id="audit-panel" hidden aria-live="polite">

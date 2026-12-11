@@ -35,6 +35,12 @@ PZHUtools 正在从「个人校园工具箱」重构为「校园工具平台」�
   已安装的社区工具放 `data/tools/<工具名>/`，`serve` 与内置目录一起扫描；
   考试倒计时是社区工具 `cellman14/exam-countdown`（`data/tools/exam-countdown/`），
   提供首页卡片、手动考试与考前提醒，不再作为内置工具分发。
+- 工具入口（P1.11）已完成：清单顶层 `[presentation]`（`label` / `group` /
+  `icon` / `order`）只对 `ui = ["iframe"]` 的工具生效，`GET /api/tools` 每项
+  新增 `presentation`；前端按状态与清单生成侧边栏入口（每分组最多显示 3 条，
+  其余进「更多工具」），新增通用嵌入页 `#tool/<作者>/<工具>` 取代写死 ID 的
+  「格式转换」页，旧 `#convert` 兼容重定向。Schema 通用入口与设置分区不在本期
+  范围（总体设计 D21）。
 - 旧插件系统（P1.4）已删除：`App/Plugin/`、`Runtime/Plugin.py`、旧清单/上下文/
   加载器与 `/api/plugins` 全部移除，仓库只保留工具这一种扩展单元。旧 JSON 分片
   仍可由 `Capabilities/Data/LegacyImport.py` 一次性读入 SQLite。
@@ -195,14 +201,17 @@ ui = ["page"]              # page / card / settings / iframe
   卡片消失。卡片与常规页面共用构造器与 `GET /api/tools/<id>/page/card`，
   卡片里的动作由宿主调用并重取卡片。
 - 工具箱只提供开关与状态，不提供工具页面入口。工具内容由宿主在对应接入点
-  呈现：首页卡片，以及宿主的独立接入页（侧边栏「校内导航」消费 links 的
-  Schema 页面；「格式转换」用沙箱 iframe 承载社区工具 `pzhutools/toolbox`，
-  未启用时隐藏入口、直接访问引导到工具箱）；页面路由保留给宿主调用，
+  呈现：首页卡片、`links` 的「校内导航」Schema 接入点，以及清单 `[presentation]`
+  声明的通用 iframe 工具入口（`#tool/<作者>/<工具>`）；页面路由保留给宿主调用，
   不要在工具箱里另加入口。
 - `ui = ["iframe"]` 的工具用自带页面：`static/index.html` 是入口，宿主挂到
   `GET /tools/<作者>/<工具>/<路径>`，响应带 CSP `sandbox`（没有
   `allow-same-origin`），页面读不到宿主 API、Cookie 与存储。只服务 `static/`
   内的文件；未启用、未声明或没有入口一律 404。能用 Schema 表达就不要开 iframe。
+  需要进入宿主导航时，在清单顶层加 `[presentation]`（`label` 必填 1–32 字符，
+  `group` 取 `campus` / `community` / `platform`，`icon` 只能是宿主内置图标名，
+  `order` 0–999）；字段是纯数据，不接受 URL、HTML 或 SVG。非 iframe 工具写了
+  只记 warning 并忽略；字段类型或取值非法则清单 `invalid`。
 
 ### 6.4 契约与文档
 

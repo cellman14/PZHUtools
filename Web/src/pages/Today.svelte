@@ -14,12 +14,10 @@
   export let news: News[] = [];
   export let schedule: Schedule | null = null;
   export let status: Status | null = null;
-  export let done: Record<string, boolean> = {};
   export let lastSync: Date | null = null;
   export let tools: ToolRecord[] = [];
   export let demoMode = false;
   export let onGo: (page: string) => void = () => {};
-  export let onToggle: (id: string) => void = () => {};
   export let onNotify: (text: string) => void = () => {};
   export let onRefresh: () => Promise<string> = async () => '';
 
@@ -66,7 +64,7 @@
   $: progress = current && target ? Math.max(0, Math.min(100, Math.round((nowMinutes - minutesOf(targetTimes[0])) / Math.max(1, duration) * 100))) : 0;
   $: remaining = current ? minutesOf(targetTimes[1]) - nowMinutes : 0;
 
-  $: openTodos = todos.filter((todo) => !done[todo.id]);
+  $: openTodos = todos;
   $: ranked = [...openTodos].sort((a, b) =>
     (parseTime(a.deadline)?.getTime() ?? Number.MAX_SAFE_INTEGER) -
     (parseTime(b.deadline)?.getTime() ?? Number.MAX_SAFE_INTEGER));
@@ -266,7 +264,6 @@
             {#each visibleTodos as todo}
               {@const due = formatDue(todo.deadline, now)}
               <li class="task">
-                <button class="check" role="checkbox" aria-checked="false" aria-label={`完成 ${todo.title}`} on:click={() => onToggle(todo.id)}><Icon name="check" small /></button>
                 <div>
                   <p class="task-title">{todo.title}</p>
                   <div class="task-meta">

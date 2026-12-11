@@ -120,7 +120,9 @@ class ToolRuntime:
             root_list = (roots,)
         else:
             root_list = roots
-        self._roots = tuple(Path(root) for root in root_list)
+        # 统一成绝对路径：``send_from_directory`` 需要绝对目录，否则 CLI 传入的
+        # 相对工具目录会让 iframe 静态页 404；``report`` 的来源判定也依赖它。
+        self._roots = tuple(Path(root).expanduser().resolve() for root in root_list)
         self._include = set(include) if include is not None else None
         self._disabled = set(disabled)
         self._faults = FaultTracker(fault_threshold)
@@ -513,7 +515,7 @@ class ToolRuntime:
 
     def report(self) -> list[dict]:
         """工具状态列表，供 Shell 的 ``/api/tools`` 消费。"""
-        builtin_root = Paths.builtin_tools_dir()
+        builtin_root = Paths.builtin_tools_dir().resolve()
         items: list[dict] = []
         for record in self._records:
             manifest = record.manifest
@@ -534,6 +536,7 @@ class ToolRuntime:
                     else "community"
                 ),
                 "capabilities": manifest.requires.as_dict() if manifest else {},
+                "presentation": manifest.presentation.as_dict() if manifest and manifest.presentation else None,
                 "pages": pages,
             })
         return items

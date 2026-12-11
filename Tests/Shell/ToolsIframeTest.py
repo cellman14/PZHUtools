@@ -77,6 +77,12 @@ class ToolsIframeTest(unittest.TestCase):
             "<!doctype html><title>panel</title>", encoding="utf-8"
         )
         (panel / "static" / "app.js").write_text("var ok = 1;\n", encoding="utf-8")
+        (panel / "tool.toml").write_text(
+            _manifest("tester/panel", 'ui = ["iframe"]')
+            + "\n[presentation]\nlabel = \"面板\"\ngroup = \"community\"\n"
+            "icon = \"tools\"\norder = 10\n",
+            encoding="utf-8",
+        )
 
         plain = root / "plain"
         plain.mkdir(parents=True)
@@ -191,6 +197,30 @@ class ToolsIframeTest(unittest.TestCase):
         self.assertIn("iframe", items["tester/panel"]["capabilities"]["ui"])
         self.assertIn("page", items["tester/plain"]["capabilities"]["ui"])
         self.assertEqual(items["tester/panel"]["summary"], "test")
+
+    def test_report_exposes_presentation(self):
+        """入口元数据随 /api/tools 输出：宿主据此生成入口，不需要硬编码工具 ID。"""
+        items = {
+            item["id"]: item
+            for item in self.client.get("/api/tools").get_json()["data"]["items"]
+        }
+        self.assertEqual(
+            items["tester/panel"]["presentation"],
+            {"label": "面板", "group": "community", "icon": "tools", "order": 10},
+        )
+        # 未声明入口与未声明的工具都输出 null，前端据此不生成入口
+        self.assertIsNone(items["tester/noentry"]["presentation"])
+        self.assertIsNone(items["tester/plain"]["presentation"])
+
+    def test_presentation_survives_disable(self):
+        """入口元数据是清单事实，不随启停变化；显隐由前端按 state 判断。"""
+        self.toolbox.runtime.disable("tester/panel")
+        items = {
+            item["id"]: item
+            for item in self.client.get("/api/tools").get_json()["data"]["items"]
+        }
+        self.assertEqual(items["tester/panel"]["state"], "disabled")
+        self.assertEqual(items["tester/panel"]["presentation"]["label"], "面板")
 
 
 if __name__ == "__main__":

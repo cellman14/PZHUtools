@@ -288,6 +288,28 @@ a { color: var(--mint-deep); }
   box-shadow: 0 0 0 3px rgba(78, 169, 145, .14);
 }
 
+/* 输出名称：默认与输入文件同名，可改成任意 .docx 文件名 */
+.field-name input {
+  width: 176px;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+
+.field-name input:focus {
+  border-color: var(--mint-strong);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(78, 169, 145, .14);
+}
+
+.field-name input::placeholder { color: var(--muted); }
+
 .file-chip {
   max-width: 280px;
   padding: 6px 11px;
@@ -547,6 +569,16 @@ a { color: var(--mint-deep); }
 }
 
 .result .button { flex: 0 0 auto; margin-left: auto; }
+
+/* 「保存到…」与「下载」并排：按钮组整体靠右，单个按钮不再各自吃掉右间距 */
+.result-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.result-actions .button { margin-left: 0; }
 
 .result-hint {
   color: var(--coral);
@@ -884,6 +916,8 @@ a { color: var(--mint-deep); }
   .result { flex-wrap: wrap; }
   .result-copy { flex-basis: calc(100% - 44px); }
   .result .button { width: 100%; margin-left: 0; }
+  .result-actions { flex-basis: 100%; margin-left: 0; }
+  .result-actions .button { flex: 1 1 auto; }
   .image-strip { align-items: flex-start; flex-wrap: wrap; }
   .image-strip-note { display: none; }
   .meta-grid { grid-template-columns: 1fr; }

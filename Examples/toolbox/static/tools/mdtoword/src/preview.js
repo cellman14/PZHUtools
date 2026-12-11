@@ -153,7 +153,10 @@
       var html = global.marked.parse(math.text, { gfm: true, breaks: false });
       html = global.MDWMath.replaceHtml(html, math.items);
       html = highlightCodeBlocks(html);
-      if (opts.academic) html = resolveImageSources(html);
+      /* 两种模板都能引用「添加图片」载入的本地图片，预览统一换成 blob URL */
+      if (global.MDWFiles && typeof global.MDWFiles.getImage === "function") {
+        html = resolveImageSources(html);
+      }
       iframe.srcdoc = documentHtml(sanitizeHtml(html), title || "Markdown 预览");
     }).catch(function (error) {
       message(iframe, error && error.message || "预览失败", true);

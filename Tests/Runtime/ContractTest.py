@@ -112,6 +112,11 @@ class ManifestConsistencyTest(unittest.TestCase):
         self.assertEqual(data["tool"]["api"], 1)
         self.assertEqual(data["tool"]["id"], "pzhutools/toolbox")
         self.assertEqual(data["requires"]["ui"], ["iframe"])
+        # 入口由清单声明，宿主不按工具 ID 硬编码侧边栏
+        self.assertEqual(
+            data["presentation"],
+            {"label": "格式转换", "group": "platform", "icon": "convert", "order": 40},
+        )
         self.assertTrue((directory / "static" / "index.html").is_file())
 
     def test_template_manifest_is_valid_shape(self):

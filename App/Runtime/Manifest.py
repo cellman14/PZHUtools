@@ -28,6 +28,14 @@ _HOMEPAGE_PATTERN = re.compile(r"^https?://\S+$")
 _TOOL_FIELDS = frozenset({
     "id", "name", "version", "api", "summary", "author", "license", "homepage",
 })
+#: 入口分组是语义，不是布局：宿主决定每个分组落在哪个插槽、最多显示几条。
+PRESENTATION_GROUPS = ("campus", "community", "platform")
+#: 宿主内置图标集，与 ``Web/src/components/Sprite.svelte`` 的 symbol 一一对应。
+PRESENTATION_ICONS = frozenset({
+    "today", "calendar", "task", "inbox", "tools", "settings", "search", "clock",
+    "pin", "plus", "refresh", "shield", "bell", "news", "device", "mountain",
+    "user", "chart", "convert", "more", "external",
+})
 
 
 def _where(source: str) -> str:
@@ -74,6 +82,50 @@ def _warn_unknown(
 
 
 @dataclass(frozen=True)
+class Presentation:
+    """宿主导航入口的元数据：标签、语义分组、内置图标与同组排序。
+
+    四个字段都是纯数据，宿主按文本渲染，不接受 HTML、SVG 片段或图片地址。
+    """
+
+    label: str
+    group: str
+    icon: str
+    order: int
+
+    @classmethod
+    def from_dict(cls, value: object, *, source: str = "") -> "Presentation | None":
+        """解析顶层 ``[presentation]``；未声明入口时返回 ``None``。
+
+        参数：``value`` 是已解析的 TOML 表，``source`` 用于错误信息定位。
+        返回：``Presentation``；``group`` / ``icon`` / ``order`` 省略时取默认值。
+        异常：``ManifestError``——不是表，或字段的类型、取值不合法。
+        """
+        if value is None:
+            return None
+        if not isinstance(value, Mapping):
+            raise ManifestError(f"[presentation] 必须是表{_where(source)}")
+        label = value.get("label")
+        group = value.get("group", "platform")
+        icon = value.get("icon", "tools")
+        order = value.get("order", 100)
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 32:
+            raise ManifestError(f"[presentation].label 必须是 1–32 字符{_where(source)}")
+        if not isinstance(group, str) or group not in PRESENTATION_GROUPS:
+            raise ManifestError(f"[presentation].group 必须是 platform/campus/community{_where(source)}")
+        if not isinstance(icon, str) or icon not in PRESENTATION_ICONS:
+            raise ManifestError(f"[presentation].icon 不是宿主支持的图标{_where(source)}")
+        if not isinstance(order, int) or isinstance(order, bool) or not 0 <= order <= 999:
+            raise ManifestError(f"[presentation].order 必须是 0–999 的整数{_where(source)}")
+        _warn_unknown(value.keys(), frozenset({"label", "group", "icon", "order"}), table="presentation", source=source)
+        return cls(label.strip(), group, icon, order)
+
+    def as_dict(self) -> dict[str, object]:
+        """序列化为纯数据供 Shell API 输出。"""
+        return {"label": self.label, "group": self.group, "icon": self.icon, "order": self.order}
+
+
+@dataclass(frozen=True)
 class ToolManifest:
     """``tool.toml`` 的解析结果；构造即校验，非法字段抛 ``ManifestError``。"""
 
@@ -86,6 +138,7 @@ class ToolManifest:
     license: str | None = None
     homepage: str | None = None
     requires: Permissions = field(default_factory=Permissions)
+    presentation: Presentation | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not _TOOL_ID_PATTERN.match(self.id):
@@ -120,6 +173,9 @@ class ToolManifest:
                 raise ManifestError(f"工具 {self.id} 的 homepage 必须是 http(s) 地址")
         if not isinstance(self.requires, Permissions):
             raise ManifestError(f"工具 {self.id} 的 requires 必须是 Permissions")
+        if self.presentation is not None:
+            if not isinstance(self.presentation, Presentation):
+                raise ManifestError(f"工具 {self.id} 的 presentation 必须是 Presentation")
 
     @property
     def key(self) -> str:
@@ -141,8 +197,19 @@ class ToolManifest:
             requires_raw = {}
         if not isinstance(requires_raw, Mapping):
             raise ManifestError(f"[requires] 必须是表{_where(source)}")
-        _warn_unknown(data.keys(), frozenset({"tool", "requires"}), table="root", source=source)
+        _warn_unknown(data.keys(), frozenset({"tool", "requires", "presentation"}), table="root", source=source)
         _warn_unknown(tool.keys(), _TOOL_FIELDS, table="tool", source=source)
+        requires = Permissions.from_dict(requires_raw, source=source)
+        presentation = Presentation.from_dict(data.get("presentation"), source=source)
+        if presentation is not None and "iframe" not in requires.ui:
+            # api = 1 内只增不改：入口元数据对非 iframe 工具没有意义，忽略而不是拒绝加载。
+            _log.warning(
+                "manifest_presentation_ignored",
+                tool_id=str(tool.get("id") or ""),
+                reason="requires.ui 未声明 iframe",
+                source=source,
+            )
+            presentation = None
         return cls(
             id=_required_str(tool, "id", source=source),
             name=_required_str(tool, "name", source=source),
@@ -152,7 +219,8 @@ class ToolManifest:
             author=_required_str(tool, "author", source=source),
             license=_optional_str(tool, "license", source=source),
             homepage=_optional_str(tool, "homepage", source=source),
-            requires=Permissions.from_dict(requires_raw, source=source),
+            requires=requires,
+            presentation=presentation,
         )
 
 
@@ -177,6 +245,9 @@ def load_tool_manifest(path: str | Path) -> ToolManifest:
 
 
 __all__ = [
+    "PRESENTATION_GROUPS",
+    "PRESENTATION_ICONS",
+    "Presentation",
     "TOOL_API_VERSION",
     "ToolManifest",
     "load_tool_manifest",

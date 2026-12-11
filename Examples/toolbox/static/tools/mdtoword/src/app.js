@@ -27,11 +27,14 @@
   var resultName = $("result-name");
   var resultNote = $("result-note");
   var resultHint = $("result-hint");
+  var saveHint = $("save-hint");
+  var saveAsButton = $("save-as-button");
+  var outputName = $("output-name");
   var generateButton = $("generate-button");
   var metaDialog = $("meta-dialog");
   var metaForm = $("meta-form");
 
-  var GENERIC_HINT = "支持标题、列表、代码、链接与 LaTeX 公式；表格导出为纯文本行，图片保留占位符。";
+  var GENERIC_HINT = "支持标题、列表、代码、链接、LaTeX 公式与本地图片；表格导出为纯文本行。";
   var ACADEMIC_HINTS = {
     "course-design": "课程设计报告：自动生成封面、任务书与成绩评定表；正文图表公式按章编号。",
     thesis: "毕业论文（设计）：自动生成封面、声明页、中英文摘要、目录与 GB/T 7714 参考文献。"
@@ -71,6 +74,87 @@
 
   function updateCount() {
     charCount.textContent = source.value.length.toLocaleString("zh-CN") + " 字符";
+  }
+
+  /* ── 输出名称 ────────────────────────────────────────────────
+     浏览器只给文件名、不给目录，所以「路径」在这里落成可编辑的 .docx 文件名；
+     默认值取输入文件的基名，等价于「输出与输入同名」。 */
+
+  var DOCX_NAME_LIMIT = 120;
+
+  function sanitizeDocxName(value) {
+    var name = String(value == null ? "" : value).trim();
+    name = name.replace(/^.*[\\/]/, "");
+    name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+    name = name.replace(/\s+/g, " ").trim().replace(/^\.+/, "");
+    if (!name) return "";
+    if (!/\.docx$/i.test(name)) name += ".docx";
+    if (name.length > DOCX_NAME_LIMIT) {
+      name = name.slice(0, DOCX_NAME_LIMIT - 5).trim() + ".docx";
+    }
+    return name;
+  }
+
+  function defaultOutputName() {
+    var file = currentFile || selectedFile;
+    if (!file) return "";
+    var base = String(file.name || "").replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").trim();
+    return base ? sanitizeDocxName(base) : "";
+  }
+
+  function syncOutputName(force) {
+    var fallback = defaultOutputName();
+    if (force || !outputName.value.trim()) outputName.value = fallback;
+    outputName.placeholder = fallback ? "与输入文件同名" : "留空则按模板自动命名";
+  }
+
+  function resolvedOutputName() {
+    return sanitizeDocxName(outputName.value) || defaultOutputName();
+  }
+
+  /* 「保存到…」用 File System Access API 选目录；宿主把工具页放在不透明源的
+     沙箱 iframe 里，跨源帧不允许弹文件选择器，此时隐藏按钮退回下载。 */
+  function canPickSaveTarget() {
+    if (typeof global.showSaveFilePicker !== "function") return false;
+    var origin = global.origin || (global.location && global.location.origin);
+    return origin !== "null";
+  }
+
+  function setupSaveTarget() {
+    var supported = typeof global.showSaveFilePicker === "function";
+    var usable = canPickSaveTarget();
+    saveAsButton.hidden = !usable;
+    saveHint.hidden = !(supported && !usable);
+  }
+
+  function saveTargetStatus(handle) {
+    if (!handle) return;
+    setStatus("已保存到 " + handle.name + "。");
+  }
+
+  function saveToDirectory() {
+    if (!currentDoc) return;
+    var name = resolvedOutputName() || currentDoc.name;
+    global.showSaveFilePicker({
+      suggestedName: name,
+      types: [{
+        description: "Word 文档",
+        accept: { "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"] }
+      }]
+    }).then(function (handle) {
+      return handle.createWritable().then(function (writable) {
+        return writable.write(currentDoc.blob)
+          .then(function () { return writable.close(); })
+          .then(function () { return handle; });
+      });
+    }).then(saveTargetStatus).catch(function (error) {
+      var code = error && error.name;
+      if (code === "AbortError" || code === "NotAllowedError" || code === "SecurityError") {
+        setStatus("已取消保存。");
+        return;
+      }
+      setStatus((error && error.message) || "保存失败，请改用「下载 .docx」。", "error");
+    });
   }
 
   function invalidateResult() {
@@ -182,6 +266,7 @@
       currentFile = file;
       setFileChip(file);
       source.value = text;
+      syncOutputName(true);
       invalidateResult();
       schedulePreview();
       var note = extraNote ? " " + extraNote : "";
@@ -205,6 +290,7 @@
     source.value = "";
     updateCount();
     invalidateResult();
+    syncOutputName(true);
     showEmptyPreview();
     if (global.MDWFiles) {
       global.MDWFiles.clearImages();
@@ -227,8 +313,9 @@
     encodingSelect.disabled = locked;
     templateSelect.disabled = locked;
     metaButton.disabled = locked || !isAcademic();
-    imageButton.disabled = locked || !isAcademic();
+    imageButton.disabled = locked;
     imageInput.disabled = locked;
+    outputName.disabled = locked;
   }
 
   function setBusy(value) {
@@ -249,8 +336,8 @@
   function updateTemplateUi() {
     var academic = isAcademic();
     metaButton.hidden = !academic;
-    imageButton.hidden = !academic;
-    imageStrip.hidden = !academic || !(global.MDWFiles && global.MDWFiles.listImages().length);
+    imageButton.hidden = false;
+    imageStrip.hidden = !(global.MDWFiles && global.MDWFiles.listImages().length);
     actionHint.textContent = academic ? ACADEMIC_HINTS[templateSelect.value] : GENERIC_HINT;
     updateControls();
     schedulePreview();
@@ -371,7 +458,7 @@
       chip.appendChild(remove);
       imageChips.appendChild(chip);
     });
-    imageStrip.hidden = !isAcademic() || !items.length;
+    imageStrip.hidden = !items.length;
   }
 
   function loadImageFiles(files, insert) {
@@ -397,8 +484,7 @@
       if (insert) added.forEach(function (record) { insertImage(record.name); });
       if (errors.length) setStatus(errors.slice(0, 2).join(" "), "warning");
       else if (added.length) {
-        var note = isAcademic() ? "" : " 通用模板只输出图片占位符。";
-        setStatus("已载入 " + added.length + " 张本地图片（不会上传）。" + note, note ? "warning" : "");
+        setStatus("已载入 " + added.length + " 张本地图片（不会上传），会在 Word 里直接嵌入。");
       }
     });
   }
@@ -495,7 +581,8 @@
     Promise.resolve().then(function () {
       if (!academic) {
         return global.MDWConverter.markdownToDocx(markdown, {
-          title: sourceFile ? sourceFile.name.replace(/\.[^.]+$/, "") : ""
+          title: sourceFile ? sourceFile.name.replace(/\.[^.]+$/, "") : "",
+          images: global.MDWImages
         });
       }
       if (!global.MDWThesis) throw new Error("论文模板组件未加载，请刷新页面重试。");
@@ -504,18 +591,21 @@
         images: global.MDWImages
       });
     }).then(function (output) {
-      var name;
+      /* 输出名优先用「输出名称」，留空时按输入文件同名；再不行才退回标题/时间戳。 */
+      var name = resolvedOutputName();
+      if (!name) {
+        name = academic
+          ? global.MDWConverter.fileName(output.title && output.title !== "未命名文档" ? output.title : "")
+          : global.MDWConverter.fileName("");
+      }
+      outputName.value = name;
       if (academic) {
-        name = global.MDWConverter.fileName(output.title && output.title !== "未命名文档"
-          ? output.title
-          : (sourceFile ? sourceFile.name : ""));
         resultNote.textContent = academicNote(output);
         resultHint.hidden = false;
         renderAudit(output.audit);
         resultMark.textContent = output.audit && output.audit.errors.length ? "!" : "✓";
         resultMark.classList.toggle("is-error", !!(output.audit && output.audit.errors.length));
       } else {
-        name = global.MDWConverter.fileName(sourceFile && sourceFile.name);
         resultNote.textContent = global.MDWConverter.resultMessage(output.stats) || "Word 文档已生成。";
         resultHint.hidden = true;
         renderAudit(null);
@@ -549,6 +639,7 @@
     selectedFile = null;
     setFileChip(null);
     source.value = isAcademic() ? academicSample(templateSelect.value) : global.MDWConverter.sample;
+    syncOutputName(true);
     invalidateResult();
     schedulePreview();
     setStatus(isAcademic() ? "论文示例已载入，可以直接生成 Word。" : "示例已载入，可以直接生成 Word。");
@@ -601,8 +692,17 @@
   });
   $("download-button").addEventListener("click", function () {
     if (!currentDoc) return;
-    global.MDWFiles.download(currentDoc.blob, currentDoc.name);
-    setStatus("已开始下载 " + currentDoc.name + "。");
+    var name = resolvedOutputName() || currentDoc.name;
+    global.MDWFiles.download(currentDoc.blob, name);
+    setStatus("已开始下载 " + name + "。");
+  });
+  saveAsButton.addEventListener("click", saveToDirectory);
+  outputName.addEventListener("input", function () {
+    if (!currentDoc) return;
+    var name = sanitizeDocxName(outputName.value);
+    if (!name) return;
+    currentDoc.name = name;
+    resultName.textContent = name;
   });
 
   source.addEventListener("input", function () {
@@ -652,4 +752,7 @@
   updateControls();
   updateCount();
   showEmptyPreview();
+  updateTemplateUi();
+  syncOutputName(true);
+  setupSaveTarget();
 })(typeof window !== "undefined" ? window : globalThis);

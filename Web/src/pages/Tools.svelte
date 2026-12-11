@@ -88,6 +88,8 @@
 
   function surfaceHint(tool: ToolRecord): string {
     if (tool.state !== 'enabled') return '';
+    const label = tool.presentation?.label;
+    if (label) return `入口在侧边栏「${label}」`;
     return (tool.pages ?? []).some((entry) => entry.name === 'card') ? '显示在「今日」' : '';
   }
 

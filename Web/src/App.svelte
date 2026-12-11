@@ -8,7 +8,8 @@
   import TasksPage from './pages/Tasks.svelte';
   import MessagesPage from './pages/Messages.svelte';
   import LinksPage from './pages/Links.svelte';
-  import ConvertPage from './pages/Convert.svelte';
+  import ToolEmbedPage from './pages/ToolEmbed.svelte';
+  import ToolNavItem from './components/ToolNavItem.svelte';
   import ToolsPage from './pages/Tools.svelte';
   import StudyPage from './pages/Study.svelte';
   import SettingsPage from './pages/Settings.svelte';
@@ -22,17 +23,21 @@
   import { THEME_PACKS, applyPack, savedPack } from './lib/theme';
   import { formatClock } from './lib/format';
   import { readMap, writeMap } from './lib/store';
+  import { EMBED_GROUP_LABELS, embedEntries, entriesInGroup, splitEntries, toolHash, toolIdFromHash } from './lib/tools';
 
   const PAGES: Record<string, string> = {
     today: '今日', schedule: '课表', tasks: '待办', messages: '消息', links: '校内导航',
-    convert: '格式转换', tools: '工具箱', study: '学习统计', settings: '设置',
+    tools: '工具箱', more: '更多工具', tool: '工具页面', study: '学习统计', settings: '设置',
   };
   const PAGE_ICONS: Record<string, string> = {
     today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', links: 'pin',
-    convert: 'convert', tools: 'tools', study: 'chart', settings: 'settings',
+    tools: 'tools', more: 'more', tool: 'tools', study: 'chart', settings: 'settings',
   };
+  /** 框架内置页面：始终出现在搜索面板里；`tool` 与 `more` 由工具状态决定，单独处理。 */
+  const FIXED_PAGES = ['today', 'schedule', 'tasks', 'messages', 'study', 'links', 'tools', 'settings'];
   const TABS = ['today', 'schedule', 'tasks', 'messages', 'tools'];
-  const CONVERT_TOOL = 'pzhutools/toolbox';
+  /** 旧链接 `#convert` 指向的示例工具；现在由清单的 `[presentation]` 提供入口。 */
+  const LEGACY_CONVERT_TOOL = 'pzhutools/toolbox';
   const demo = new URLSearchParams(location.search).has('demo');
 
   function savedMode(): 'system' | 'light' | 'dark' {
@@ -67,7 +72,6 @@
   let loading = true;
   let error = '';
   let lastSync: Date | null = null;
-  let done: Record<string, boolean> = readMap('pz.done');
   let read: Record<string, boolean> = readMap('pz.read');
   let toasts: Array<{ id: number; text: string; undo?: () => void }> = [];
   let paletteOpen = false;
@@ -76,30 +80,49 @@
   let drawerOpen = false;
   let collapsed = savedCollapsed();
   let toastId = 0;
+  /** 当前打开的工具独立页面：`page === 'tool'` 时有效。 */
+  let activeTool = '';
 
-  $: convertVisible = convertAvailable(tools);
+  $: entries = embedEntries(tools);
+  $: grouped = splitEntries(entries);
+  $: activeEntry = entries.find((entry) => entry.toolId === activeTool) ?? null;
+  $: communityVisible = entriesInGroup(grouped.inline, 'community').length > 0;
   $: messagesView = messages.map((m) => (m.unread && read[m.id] ? { ...m, unread: false } : m));
   $: unreadCount = messagesView.filter((m) => m.unread).length;
-  $: openTodos = todos.filter((t) => !done[t.id]);
+  $: openTodos = todos;
   $: paletteItems = buildPalette(paletteQuery, courses, tools);
   $: dark = mode === 'dark' || (mode === 'system' && systemDark);
   $: applyTheme(mode, pack, dark);
   $: paletteQuery, (paletteIndex = 0);
   $: if (paletteIndex >= paletteItems.length) paletteIndex = 0;
 
+  function pageTitle(): string {
+    if (page === 'tool') return activeEntry?.label ?? tools.find((tool) => tool.id === activeTool)?.name ?? PAGES.tool;
+    return PAGES[page] ?? PAGES.today;
+  }
+
   function go(next: string): void {
-    if (!PAGES[next]) return;
-    page = next;
+    const toolId = toolIdFromHash(next);
+    if (!toolId && !FIXED_PAGES.includes(next) && !(next === 'more' && grouped.overflow.length > 0)) return;
+    page = toolId ? 'tool' : next;
+    activeTool = toolId;
     drawerOpen = false;
     paletteOpen = false;
     if (location.hash !== `#${next}`) history.replaceState(null, '', `#${next}`);
-    document.title = `${PAGES[next]} · 攀大工具箱`;
+    document.title = `${pageTitle()} · 攀大工具箱`;
     window.scrollTo(0, 0);
+    // 工具状态可能在其它页面被改变，进入工具相关页面前同步一次入口。
+    if (!demo && (page === 'tool' || page === 'tools')) void refreshTools();
+  }
+
+  /** 把地址栏的 hash 解析成页面：旧链接 `#convert` 转到示例工具的通用入口。 */
+  function resolveHash(hash: string): string {
+    const key = hash.replace(/^#/, '');
+    return key === 'convert' ? toolHash(LEGACY_CONVERT_TOOL) : key;
   }
 
   function onHash(): void {
-    const key = location.hash.slice(1);
-    if (PAGES[key]) go(key);
+    go(resolveHash(location.hash));
   }
 
   function applyTheme(current: string, id: string, isDark: boolean): void {
@@ -135,23 +158,6 @@
     }, 3200);
   }
 
-  function toggleTodo(id: string): void {
-    const next = { ...done };
-    if (next[id]) delete next[id];
-    else next[id] = true;
-    done = next;
-    writeMap('pz.done', done);
-    if (done[id]) {
-      const item = todos.find((t) => t.id === id);
-      notify(`已完成 · ${item?.title ?? ''}`, () => {
-        const back = { ...done };
-        delete back[id];
-        done = back;
-        writeMap('pz.done', done);
-      });
-    }
-  }
-
   function markRead(id: string): void {
     if (read[id]) return;
     read = { ...read, [id]: true };
@@ -166,22 +172,24 @@
     notify('全部标为已读');
   }
 
-  function convertAvailable(toolList: ToolRecord[]): boolean {
-    return demo || toolList.some((tool) => tool.id === CONVERT_TOOL
-      && tool.state === 'enabled' && (tool.capabilities?.ui ?? []).includes('iframe'));
-  }
-
   function buildPalette(query: string, courseList: Course[], toolList: ToolRecord[]): Array<{ label: string; hint: string; icon: string; act: () => void }> {
-    const convert = convertAvailable(toolList);
     const items: Array<{ label: string; hint: string; icon: string; act: () => void }> =
-      Object.keys(PAGES).filter((key) => key !== 'convert' || convert).map((key) => ({
+      FIXED_PAGES.map((key) => ({
         label: PAGES[key], hint: '页面', icon: PAGE_ICONS[key], act: () => go(key),
       }));
+    if (grouped.overflow.length > 0) {
+      items.push({ label: PAGES.more, hint: '页面', icon: PAGE_ICONS.more, act: () => go('more') });
+    }
     courseList.forEach((course) => items.push({
       label: course.name, hint: course.room ?? '课程', icon: 'calendar', act: () => go('schedule'),
     }));
+    // 有独立页面的工具直接打开它的页面，其余工具仍只去工具箱（D15：工具箱不放页面入口）。
+    const embeddable = new Set(entries.map((entry) => entry.toolId));
     toolList.forEach((tool) => items.push({
-      label: tool.name ?? tool.id, hint: '工具箱', icon: 'tools', act: () => go('tools'),
+      label: tool.name ?? tool.id,
+      hint: embeddable.has(tool.id) ? '工具页面' : '工具箱',
+      icon: embeddable.has(tool.id) ? (tool.presentation?.icon ?? 'tools') : 'tools',
+      act: () => go(embeddable.has(tool.id) ? toolHash(tool.id) : 'tools'),
     }));
     const key = query.trim().toLowerCase();
     return key ? items.filter((i) => (i.label + i.hint).toLowerCase().includes(key)) : items.slice(0, 9);
@@ -311,8 +319,11 @@
   }
 
   onMount(() => {
-    const hash = location.hash.slice(1);
-    if (PAGES[hash]) go(hash);
+    // 完成状态已改为跟随学习通同步，清掉旧版本残留在本地的勾选。
+    try { localStorage.removeItem('pz.done'); } catch (error) { /* 隐私模式下忽略 */ }
+    const hash = location.hash;
+    if (hash) go(resolveHash(hash));
+    else go('today');
     void load();
     const media = matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => (systemDark = media.matches);
@@ -370,15 +381,27 @@
       <button class="nav-item" aria-current={page === 'links' ? 'page' : undefined} on:click={() => go('links')}>
         <Icon name="pin" />校内导航
       </button>
-      <p class="nav-label">平台</p>
-      {#if convertVisible}
-        <button class="nav-item" aria-current={page === 'convert' ? 'page' : undefined} on:click={() => go('convert')}>
-          <Icon name="convert" />格式转换
-        </button>
+      {#each entriesInGroup(grouped.inline, 'campus') as entry (entry.toolId)}
+        <ToolNavItem {entry} active={page === 'tool' && activeTool === entry.toolId} onGo={go} />
+      {/each}
+      {#if communityVisible}
+        <p class="nav-label">{EMBED_GROUP_LABELS.community}</p>
+        {#each entriesInGroup(grouped.inline, 'community') as entry (entry.toolId)}
+          <ToolNavItem {entry} active={page === 'tool' && activeTool === entry.toolId} onGo={go} />
+        {/each}
       {/if}
+      <p class="nav-label">{EMBED_GROUP_LABELS.platform}</p>
+      {#each entriesInGroup(grouped.inline, 'platform') as entry (entry.toolId)}
+        <ToolNavItem {entry} active={page === 'tool' && activeTool === entry.toolId} onGo={go} />
+      {/each}
       <button class="nav-item" aria-current={page === 'tools' ? 'page' : undefined} on:click={() => go('tools')}>
         <Icon name="tools" />工具箱{#if tools.length || status?.tools}<span class="nav-badge quiet">{tools.length || status?.tools}</span>{/if}
       </button>
+      {#if grouped.overflow.length > 0}
+        <button class="nav-item" aria-current={page === 'more' ? 'page' : undefined} on:click={() => go('more')}>
+          <Icon name="more" />{PAGES.more}<span class="nav-badge quiet">{grouped.overflow.length}</span>
+        </button>
+      {/if}
       <button class="nav-item" aria-current={page === 'settings' ? 'page' : undefined} on:click={() => go('settings')}>
         <Icon name="settings" />设置
       </button>
@@ -409,7 +432,7 @@
       <button class="icon-btn menu-btn" aria-label="打开导航" aria-expanded={drawerOpen} on:click={() => (drawerOpen = true)}>
         <Icon name="menu" />
       </button>
-      <div class="crumb"><span>平台</span><Icon name="chevron-r" small /><strong>{PAGES[page]}</strong></div>
+      <div class="crumb"><span>平台</span><Icon name="chevron-r" small /><strong>{pageTitle()}</strong></div>
       <button class="search" on:click={openPalette} aria-label="搜索">
         <Icon name="search" small /><span>搜索课程、待办、工具</span><kbd>Ctrl K</kbd>
       </button>
@@ -427,20 +450,42 @@
       {#if error}<div class="note-card" style="margin-bottom:16px">{error}</div>{/if}
       {#if page === 'today'}
         <Today
-          {todos} messages={messagesView} {news} {schedule} {status} {done} {lastSync} {tools}
+          {todos} messages={messagesView} {news} {schedule} {status} {lastSync} {tools}
           demoMode={demo}
-          onGo={go} onToggle={toggleTodo} onNotify={notify} onRefresh={refreshToday}
+          onGo={go} onNotify={notify} onRefresh={refreshToday}
         />
       {:else if page === 'schedule'}
         <SchedulePage {schedule} {courses} onNotify={notify} onRefresh={refreshSchedule} />
       {:else if page === 'tasks'}
-        <TasksPage {todos} {done} onToggle={toggleTodo} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
+        <TasksPage {todos} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
       {:else if page === 'messages'}
         <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} onNotify={notify} />
       {:else if page === 'links'}
         <LinksPage {tools} onGo={go} onNotify={notify} />
-      {:else if page === 'convert'}
-        <ConvertPage {tools} demoMode={demo} onGo={go} onReload={refreshTools} />
+      {:else if page === 'tool'}
+        <ToolEmbedPage toolId={activeTool} {tools} demoMode={demo} onGo={go} onReload={refreshTools} />
+      {:else if page === 'more'}
+        <section class="page is-active">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">{EMBED_GROUP_LABELS.platform}</p>
+              <h1>{PAGES.more}</h1>
+              <p class="sub">同一分组的入口较多时，其余工具收纳在这里。</p>
+            </div>
+          </div>
+          <div class="tool-grid">
+            {#each grouped.overflow as entry (entry.toolId)}
+              <button class="card tool-more-card" on:click={() => go(toolHash(entry.toolId))}>
+                <span class="tool-icon c5"><Icon name={entry.icon} /></span>
+                <span class="tool-title">
+                  <h3>{entry.label}</h3>
+                  <p>{EMBED_GROUP_LABELS[entry.group] ?? entry.group} · {entry.toolId}</p>
+                </span>
+                <Icon name="chevron-r" small />
+              </button>
+            {/each}
+          </div>
+        </section>
       {:else if page === 'tools'}
         <ToolsPage {tools} {status} onNotify={notify} onReload={refreshTools} />
       {:else if page === 'study'}

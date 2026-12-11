@@ -15,6 +15,7 @@ if str(APP) not in sys.path:
 from Runtime.Errors import ManifestError  # noqa: E402
 from Runtime.Manifest import (  # noqa: E402
     TOOL_API_VERSION,
+    Presentation,
     ToolManifest,
     load_tool_manifest,
 )
@@ -215,6 +216,72 @@ class ToolManifestTest(unittest.TestCase):
         manifest = ToolManifest.from_dict(_parse(_toml()))
         with self.assertRaises(dataclasses.FrozenInstanceError):
             manifest.name = "other"  # type: ignore[misc]
+
+    # ── presentation：宿主入口元数据 ─────────────────────────────
+    _PRESENTATION = (
+        '[requires]\nui = ["iframe"]\n\n'
+        '[presentation]\nlabel = "格式转换"\ngroup = "platform"\n'
+        'icon = "convert"\norder = 40\n'
+    )
+
+    def test_presentation_is_parsed(self):
+        manifest = ToolManifest.from_dict(_parse(_toml(requires=self._PRESENTATION)))
+        self.assertEqual(
+            manifest.presentation.as_dict(),
+            {"label": "格式转换", "group": "platform", "icon": "convert", "order": 40},
+        )
+
+    def test_presentation_defaults(self):
+        manifest = ToolManifest.from_dict(_parse(_toml(
+            requires='[requires]\nui = ["iframe"]\n\n[presentation]\nlabel = " 示例 "\n',
+        )))
+        self.assertEqual(
+            manifest.presentation.as_dict(),
+            {"label": "示例", "group": "platform", "icon": "tools", "order": 100},
+        )
+
+    def test_presentation_absent(self):
+        self.assertIsNone(ToolManifest.from_dict(_parse(_toml())).presentation)
+
+    def test_presentation_bad_values(self):
+        cases = {
+            'label = ""': "label",
+            f'label = "{"x" * 33}"': "label",
+            "label = 1": "label",
+            'label = "x"\ngroup = "study"': "group",
+            'label = "x"\nicon = "https://example.com/a.png"': "icon",
+            'label = "x"\nicon = "<svg onload=1>"': "icon",
+            'label = "x"\norder = 1000': "order",
+            'label = "x"\norder = -1': "order",
+            'label = "x"\norder = true': "order",
+            'label = "x"\norder = "1"': "order",
+        }
+        for body, field in cases.items():
+            text = _toml(requires=f'[requires]\nui = ["iframe"]\n\n[presentation]\n{body}\n')
+            with self.assertRaises(ManifestError, msg=body):
+                ToolManifest.from_dict(_parse(text))
+            self.assertIn(field, str(self._last_error_text(text)), body)
+
+    def _last_error_text(self, text: str) -> Exception:
+        try:
+            ToolManifest.from_dict(_parse(text))
+        except ManifestError as exc:
+            return exc
+        raise AssertionError(f"未抛 ManifestError：{text}")
+
+    def test_presentation_must_be_a_table(self):
+        with self.assertRaises(ManifestError):
+            Presentation.from_dict("x")
+        self.assertIsNone(Presentation.from_dict(None))
+
+    def test_presentation_on_non_iframe_tool_is_ignored(self):
+        text = _toml(requires=(
+            '[requires]\nui = ["page"]\n\n'
+            '[presentation]\nlabel = "格式转换"\n'
+        ))
+        manifest = ToolManifest.from_dict(_parse(text))
+        self.assertIsNone(manifest.presentation)
+        self.assertEqual(manifest.requires.ui, ("page",))
 
 
 def _parse(text: str) -> dict:

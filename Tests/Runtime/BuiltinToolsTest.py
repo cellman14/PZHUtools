@@ -382,6 +382,27 @@ class ToolboxExampleTest(unittest.TestCase):
         ):
             self.assertIn(declared, shim)
 
+    def test_mdtoword_output_name_and_embedded_images(self):
+        """格式转换：输出名默认与输入同名且可改；通用模板也把本地图片嵌进 docx。"""
+        root = self.toolbox.runtime.iframe_root("pzhutools/toolbox")
+        page = (root / "tools" / "mdtoword" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="output-name"', page)
+        self.assertIn('id="save-as-button"', page)
+        self.assertIn('id="save-hint"', page)
+
+        app_js = (root / "tools" / "mdtoword" / "src" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("sanitizeDocxName", app_js)
+        self.assertIn("defaultOutputName", app_js)
+        self.assertIn("showSaveFilePicker", app_js)
+        # 沙箱 iframe（不透明源）里必须隐藏「保存到…」并提示改用下载
+        self.assertIn('!== "null"', app_js)
+        self.assertIn("setupSaveTarget()", app_js)
+
+        converter = (root / "tools" / "mdtoword" / "src" / "converter.js").read_text(encoding="utf-8")
+        self.assertIn("ImageRun", converter)
+        self.assertIn("imagesEmbedded", converter)
+        self.assertIn("imageRegistry", converter)
+
 
 if __name__ == "__main__":
     unittest.main()

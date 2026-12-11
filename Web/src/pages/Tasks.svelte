@@ -5,9 +5,7 @@
   import { dueBucket, formatDue, formatMoment, parseTime, safeUrl } from '../lib/format';
 
   export let todos: Todo[] = [];
-  export let done: Record<string, boolean> = {};
   export let lastSync: Date | null = null;
-  export let onToggle: (id: string) => void = () => {};
   export let onNotify: (text: string) => void = () => {};
   export let onRefresh: () => Promise<string> = async () => '';
 
@@ -17,7 +15,7 @@
 
   let buckets = new Map<string, Todo[]>();
 
-  $: open = todos.filter((todo) => !done[todo.id]);
+  $: open = todos;
   $: {
     buckets = new Map();
     for (const todo of open) {
@@ -72,7 +70,7 @@
       <p class="eyebrow">学习通 · 教务</p>
       <h1>待办</h1>
       <p class="sub">
-        {open.length} 项未完成{overdueCount ? ` · ${overdueCount} 项已逾期` : ''} · 勾选只保存在本机，不会提交到上游
+        {open.length} 项未完成{overdueCount ? ` · ${overdueCount} 项已逾期` : ''} · 完成状态与学习通同步
       </p>
     </div>
     <div class="head-actions"><button class="btn primary" on:click={() => onNotify('新建本地待办后续开放')}><Icon name="plus" />新建待办</button></div>
@@ -97,8 +95,7 @@
           {#each group.items as todo (todo.id)}
             {@const due = formatDue(todo.deadline, now)}
             {@const href = safeUrl(todo.url)}
-            <li class="task" data-done={!!done[todo.id]}>
-              <button class="check" role="checkbox" aria-checked={!!done[todo.id]} aria-label={`完成 ${todo.title}`} on:click={() => onToggle(todo.id)}><Icon name="check" small /></button>
+            <li class="task">
               <div>
                 <p class="task-title">
                   {todo.title}

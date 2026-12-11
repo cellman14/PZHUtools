@@ -29,6 +29,7 @@ from Runtime.Loader import (
 )
 from Runtime.Manifest import (
     TOOL_API_VERSION,
+    Presentation,
     ToolManifest,
     load_tool_manifest,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "ManifestError",
     "PageNotFound",
     "Permissions",
+    "Presentation",
     "SensitivePayload",
     "StorageLimitError",
     "ToolContext",

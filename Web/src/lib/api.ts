@@ -193,6 +193,13 @@ export interface ToolCapabilities {
   ui?: string[];
 }
 
+export interface ToolPresentation {
+  label: string;
+  group: 'campus' | 'community' | 'platform';
+  icon: string;
+  order: number;
+}
+
 export interface ToolRecord {
   id: string;
   name: string;
@@ -204,6 +211,7 @@ export interface ToolRecord {
   faults?: number;
   source?: 'builtin' | 'community';
   capabilities?: ToolCapabilities;
+  presentation?: ToolPresentation | null;
   pages?: Array<{ name: string; title: string }>;
   [key: string]: unknown;
 }
