@@ -35,6 +35,13 @@ class UpstreamError(AppError):
     code = "upstream_error"
 
 
+class CaptchaRequired(AppError):
+    """上游要求图片验证码：自动请求无法继续，需要用户稍后重试或重新登录。"""
+
+    status = 400
+    code = "captcha_required"
+
+
 class ConfigError(AppError):
     """配置缺失或非法：学期未指定、路径不可写等。"""
 
@@ -52,6 +59,7 @@ class MigrationError(AppError):
 __all__ = [
     "AppError",
     "AuthRequired",
+    "CaptchaRequired",
     "UpstreamError",
     "ConfigError",
     "MigrationError",

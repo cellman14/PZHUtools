@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 Level = Literal["L0", "L1"]
@@ -142,6 +142,8 @@ class StudySummary:
     work_done: int
     work_score: float | None
     scanned_at: str
+    #: 课程已开启结课模式；旧快照没有该字段时按未结课处理。
+    ended: bool = False
     level: Level = "L1"
 
 
@@ -163,6 +165,8 @@ class StudySignRecord:
     teacher: str
     started_at: str
     status: str
+    #: 签到类型：二维码签到 / 手势签到 / 位置签到 / 签到；旧数据为空。
+    sign_type: str = ""
     level: Level = "L1"
 
 
@@ -183,11 +187,15 @@ class StudyTaskPoint:
 
 @dataclass(frozen=True)
 class StudyDetail:
-    """单门课的统计详情：摘要 + 签到记录 + 任务点。"""
+    """单门课的统计详情：摘要 + 签到记录 + 任务点。
+
+    ``warnings`` 说明部分数据来自快照或实时拉取失败，前端据此提示用户。
+    """
 
     summary: StudySummary
     sign_records: list[StudySignRecord]
     task_points: list[StudyTaskPoint]
+    warnings: list[str] = field(default_factory=list)
     level: Level = "L1"
 
 

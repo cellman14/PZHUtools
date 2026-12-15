@@ -459,7 +459,7 @@
       {:else if page === 'tasks'}
         <TasksPage {todos} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
       {:else if page === 'messages'}
-        <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} onNotify={notify} />
+        <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} />
       {:else if page === 'links'}
         <LinksPage {tools} onGo={go} onNotify={notify} />
       {:else if page === 'tool'}

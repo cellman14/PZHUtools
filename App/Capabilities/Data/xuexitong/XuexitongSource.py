@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import time
 from dataclasses import asdict
 from datetime import datetime
 
@@ -15,6 +16,7 @@ from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Accounts.storage.CookieStore import CookieStore
 from Capabilities.Accounts.storage.Vault import Vault
 from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
+    CaptchaRequired as StudyCaptchaRequired,
     Course,
     CourseStudy,
     SessionError,
@@ -32,12 +34,14 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
     parse_examnotes_datetime,
     parse_remaining_to_deadline,
 )
-from Kernel.exceptions import AuthRequired, UpstreamError
+from Kernel.exceptions import AuthRequired, CaptchaRequired, UpstreamError
 from Kernel.Log import get_logger
 from Capabilities.Data.base import SourceFacade, raise_auth, raise_upstream
 
 _COOKIES = slot("xuexitong", "cookies")
 _log = get_logger("capabilities.data.xuexitong")
+#: 每日扫描每门课至少 4 个统计请求；留出间隔，避免短时间连续请求触发风控。
+_SCAN_GAP_SEC = 0.6
 
 
 def _work_deadline(item) -> tuple[datetime | None, float]:
@@ -169,7 +173,11 @@ class XuexitongSource(SourceFacade):
 
     # ── 学习统计 ──────────────────────────────────────────────────
     def study_summaries(self) -> list[dict]:
-        """全部课程的学习统计摘要；单门课失败只跳过该课，不拖垮整次扫描。"""
+        """全部课程的学习统计摘要。
+
+        单门课失败只跳过该课；遇到验证码立即停止，保留已拿到的部分；
+        已结课课程跳过，沿用旧快照。课程之间留出间隔，降低风控概率。
+        """
         session = self._session()
         try:
             courses = fetch_courses(session)
@@ -177,14 +185,29 @@ class XuexitongSource(SourceFacade):
             raise_upstream("学习通", exc)
         out: list[dict] = []
         seen: set[tuple[str, str]] = set()
+        first = True
         for course in courses:
             key = (course.course_id, course.class_id)
             if not all(key) or key in seen:
                 continue
             seen.add(key)
+            # 已结课课程保留最后一次快照即可，不再消耗统计接口的请求预算。
+            if course.state == 1:
+                continue
+            if not first:
+                time.sleep(_SCAN_GAP_SEC)
+            first = False
             try:
                 tokens = fetch_study_tokens(session, course)
                 study = fetch_course_study(session, course, tokens)
+            except StudyCaptchaRequired as exc:
+                # 验证码出现后继续扫只会加重风控；保留已拿到的部分，交给合并逻辑。
+                _log.warning(
+                    "study_summary_captcha",
+                    course_id=course.course_id,
+                    error_type=type(exc).__name__,
+                )
+                break
             except SessionError as exc:
                 _log.warning(
                     "study_summary_skipped",
@@ -213,12 +236,49 @@ class XuexitongSource(SourceFacade):
             study = fetch_course_study(session, course, tokens)
             signs = fetch_sign_records(session, course)
             tasks = fetch_task_points(session, course, tokens)
+        except StudyCaptchaRequired as exc:
+            raise CaptchaRequired(
+                "学习通要求验证码，请稍后在设置里刷新学习通登录态，或稍后重试",
+                cause=exc,
+            ) from exc
         except SessionError as exc:
             raise_upstream("学习通", exc)
         return {
             "summary": _study_row(course, study),
             "sign_records": [asdict(item) for item in signs],
             "task_points": [asdict(item) for item in tasks],
+        }
+
+    def study_signs(self, course_id: str) -> dict:
+        """单门课的签到明细，不依赖 ``stat2-ans`` 令牌。
+
+        ``stat2-ans`` 触发验证码时，``mobilelearn`` 的签到接口通常仍可用，
+        用它给详情页保留「任课老师签到习惯」的数据；课程不存在抛 ``ValueError``。
+        """
+        session = self._session()
+        try:
+            courses = fetch_courses(session)
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        course = next(
+            (item for item in courses if item.course_id == str(course_id).strip()),
+            None,
+        )
+        if course is None:
+            raise ValueError(f"没有找到课程 {course_id}")
+        try:
+            signs = fetch_sign_records(session, course)
+        except StudyCaptchaRequired as exc:
+            raise CaptchaRequired(
+                "学习通签到接口要求验证码，请稍后重试", cause=exc
+            ) from exc
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        return {
+            "course_id": course.course_id,
+            "class_id": course.class_id,
+            "name": course.name,
+            "sign_records": [asdict(item) for item in signs],
         }
 
 
@@ -229,5 +289,6 @@ def _study_row(course: Course, study: CourseStudy) -> dict:
         course_id=course.course_id,
         class_id=course.class_id,
         name=course.name,
+        ended=course.state == 1,
     )
     return row

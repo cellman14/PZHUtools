@@ -1,6 +1,7 @@
 """学习统计路由：信封、L1 标记、详情参数与后台刷新开关。"""
 from __future__ import annotations
 
+from Kernel.exceptions import CaptchaRequired
 from Tests.Shell.support import ShellTestBase
 from Shell.Http import STUDY_WORKER_KEY
 
@@ -45,6 +46,27 @@ class FakeSource:
         }
 
 
+class CaptchaSource:
+    def study_detail(self, course_id: str) -> dict:
+        raise CaptchaRequired("学习通要求验证码")
+
+
+class FallbackSource:
+    def study_detail(self, course_id: str) -> dict:
+        raise CaptchaRequired("学习通要求验证码")
+
+    def study_signs(self, course_id: str) -> dict:
+        return {
+            "course_id": course_id,
+            "class_id": "b1",
+            "name": "合成课程",
+            "sign_records": [{
+                "active_id": "a1", "name": "签到", "teacher": "张老师",
+                "started_at": "2026-12-08 10:00:00", "status": "已签",
+            }],
+        }
+
+
 class FakeWorker:
     def __init__(self) -> None:
         self.kicks = 0
@@ -77,8 +99,27 @@ class StudyApiTest(ShellTestBase):
         data = body["data"]
         self.assertEqual(body["meta"]["level"], "L1")
         self.assertEqual(data["summary"]["course_id"], "c1")
+        self.assertFalse(data["summary"]["ended"])
         self.assertEqual(data["sign_records"][0]["teacher"], "张老师")
+        self.assertEqual(data["sign_records"][0]["sign_type"], "")
         self.assertEqual(data["task_points"][0]["status"], "已完成")
+
+    def test_captcha_maps_to_400(self):
+        self.sources.xuexitong = CaptchaSource()
+        response = self.client.get("/api/data/study/c1")
+        self.assertEqual(response.status_code, 400)
+        body = response.get_json()
+        self.assertEqual(body["error"]["code"], "captcha_required")
+        self.assertIn("验证码", body["error"]["message"])
+
+    def test_captcha_fallback_returns_partial_detail(self):
+        self.capabilities.data._study.upsert(dict(SUMMARY))
+        self.sources.xuexitong = FallbackSource()
+        body = self.body(self.client.get("/api/data/study/c1"))
+        self.assertEqual(body["data"]["summary"]["course_id"], "c1")
+        self.assertEqual(len(body["data"]["sign_records"]), 1)
+        self.assertEqual(body["data"]["task_points"], [])
+        self.assertTrue(any("验证码" in text for text in body["data"]["warnings"]))
 
     def test_unknown_course_is_bad_request(self):
         response = self.client.get("/api/data/study/missing")

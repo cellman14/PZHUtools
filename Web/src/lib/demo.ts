@@ -48,10 +48,10 @@ export const demoTodos: Todo[] = [
 ];
 
 export const demoMessages: Message[] = [
-  { id: 'm1', title: '李慧 发布《数据结构》实验四通知', sender: '学习通知', sent_at: at(0, 10, 30), unread: true, summary: '实验四（图的遍历）已发布，请在 12 月 12 日 23:59 前提交。报告需包含邻接表构建、DFS 与 BFS 遍历序列与复杂度分析。', url: null, level: 'L1' },
-  { id: 'm2', title: '2026-2027 学年第二学期选课预通知', sender: '教务通知', sent_at: at(-1, 16, 20), unread: true, summary: '第二学期选课将于 12 月 15 日 12:00 开放，分三轮进行。请提前核对培养方案中的学分要求。', url: null, level: 'L1' },
-  { id: 'm3', title: '图书馆座位预约系统维护通知', sender: '图书馆', sent_at: at(-1, 9, 5), unread: true, summary: '12 月 9 日 00:00 – 06:00 系统进行例行维护，期间无法预约与签到。已预约座位自动保留。', url: null, level: 'L1' },
-  { id: 'm4', title: '《计算机网络》第三次作业已批改', sender: '陈立', sent_at: at(-2, 15, 0), unread: false, summary: '第三次作业已批改完成，平均分 82.4。第 3-7 题失分较多，课上会集中讲解。', url: null, level: 'L1' },
+  { id: 'm1', title: '李慧 发布《数据结构》实验四通知', sender: '学习通知', sent_at: at(0, 10, 30), unread: true, summary: '实验四（图的遍历）已发布，请在 12 月 12 日 23:59 前提交。报告需包含邻接表构建、DFS 与 BFS 遍历序列与复杂度分析。', url: 'https://example.com/messages/m1', level: 'L1' },
+  { id: 'm2', title: '2026-2027 学年第二学期选课预通知', sender: '教务通知', sent_at: at(-1, 16, 20), unread: true, summary: '第二学期选课将于 12 月 15 日 12:00 开放，分三轮进行。请提前核对培养方案中的学分要求。', url: 'https://example.com/messages/m2', level: 'L1' },
+  { id: 'm3', title: '图书馆座位预约系统维护通知', sender: '图书馆', sent_at: at(-1, 9, 5), unread: true, summary: '12 月 9 日 00:00 – 06:00 系统进行例行维护，期间无法预约与签到。已预约座位自动保留。', url: 'https://example.com/messages/m3', level: 'L1' },
+  { id: 'm4', title: '《计算机网络》第三次作业已批改', sender: '陈立', sent_at: at(-2, 15, 0), unread: false, summary: '第三次作业已批改完成，平均分 82.4。第 3-7 题失分较多，课上会集中讲解。', url: 'https://example.com/messages/m4', level: 'L1' },
 ];
 
 export const demoNews: News[] = [
@@ -176,6 +176,7 @@ const demoSummary = {
   work_done: 13,
   work_score: 93.8,
   scanned_at: '2026-12-09T06:00:00+08:00',
+  ended: false,
   level: 'L1' as const,
 };
 
@@ -188,12 +189,13 @@ export const demoStudyOverview: StudyOverview = {
 export const demoStudyDetail: StudyDetail = {
   summary: demoSummary,
   sign_records: [
-    { active_id: '1', name: '二维码签到', teacher: '张会', started_at: at(-14, 10, 15), status: '已签', level: 'L1' },
-    { active_id: '2', name: '二维码签到', teacher: '张会', started_at: at(-7, 10, 12), status: '已签', level: 'L1' },
+    { active_id: '1', name: '第十次课签到', teacher: '张会', started_at: at(-14, 10, 15), status: '已签', sign_type: '二维码签到', level: 'L1' },
+    { active_id: '2', name: '第十一次课签到', teacher: '张会', started_at: at(-7, 10, 12), status: '已签', sign_type: '手势签到', level: 'L1' },
   ],
   task_points: [
     { chapter: 'maven', label: '1.1', name: 'Maven安装.mp4', kind: '视频', status: '未完成', duration: '5.6分钟', watched: '0.0分钟', complete_time: '', level: 'L1' },
     { chapter: 'maven', label: '1.2', name: 'jdk的安装.mp4', kind: '视频', status: '已完成', duration: '4.0分钟', watched: '4.0分钟', complete_time: '2026-12-01 20:14', level: 'L1' },
   ],
+  warnings: [],
   level: 'L1',
 };

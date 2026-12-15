@@ -98,7 +98,7 @@ class StudyStore:
                 str(row.get("class_id") or ""),
                 str(row.get("name") or ""),
                 json.dumps(payload, ensure_ascii=False),
-                stamp,
+                payload["scanned_at"],
             ),
         )
 

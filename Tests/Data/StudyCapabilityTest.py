@@ -10,15 +10,23 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
+from Adapters.chaoxing.courses import Course  # noqa: E402
+from Adapters.chaoxing.study_stats import CourseStudy, StudyTokens  # noqa: E402
 from Capabilities.Data.Capability import Data  # noqa: E402
 from Capabilities.Data.StudyStore import StudyStore  # noqa: E402
 from Capabilities.Data.StudyWorker import StudyWorker  # noqa: E402
+from Capabilities.Data.xuexitong.XuexitongSource import (  # noqa: E402
+    XuexitongSource,
+    _study_row,
+)
 from Kernel import Sqlite  # noqa: E402
+from Kernel.exceptions import CaptchaRequired  # noqa: E402
 from Models import StudyDetail, StudyOverview, StudySummary  # noqa: E402
 
 
@@ -95,6 +103,82 @@ class StudyCapabilityTest(unittest.TestCase):
         self.assertIsNotNone(overview.scanned_at)
         self.assertTrue(all(item.level == "L1" for item in overview.items))
 
+    def test_partial_scan_keeps_previous_rows(self):
+        self.store.replace([summary("c2", "课程二")])
+        self.source.summaries = [summary("c1", "课程一")]
+        self.data._scan_study()
+        overview = self.data.study_overview()
+        self.assertEqual(
+            sorted(item.course_id for item in overview.items), ["c1", "c2"]
+        )
+
+    def test_scan_backfills_ended_for_old_rows(self):
+        self.store.replace([summary("c1", "课程一")])
+        self.source.summaries = [summary("c1", "课程一")]
+        self.source.courses = lambda: [
+            Course("c1", "class-c1", "p", "k", "课程一", "张老师", state=1)
+        ]
+        self.data._scan_study()
+        item = self.data.study_overview().items[0]
+        self.assertTrue(item.ended)
+
+    def test_ended_flag_comes_from_course_state(self):
+        course = Course("c1", "b1", "p1", "k", "课程一", "张老师", state=1)
+        study = CourseStudy(
+            task_total=10,
+            task_done=10,
+            task_percent=100.0,
+            task_rank=1,
+            class_size=30,
+            sign_total=4,
+            sign_attended=4,
+            sign_absent=0,
+            sign_percent=100.0,
+            work_total=5,
+            work_done=5,
+            work_score=90.0,
+        )
+        row = _study_row(course, study)
+        self.assertTrue(row["ended"])
+
+    def test_ended_courses_are_skipped_in_scan(self):
+        source = XuexitongSource.__new__(XuexitongSource)
+        courses = [
+            Course("c1", "b1", "p", "k", "进行中", "张老师", state=0),
+            Course("c2", "b2", "p", "k", "已结课", "李老师", state=1),
+        ]
+        study = CourseStudy(
+            task_total=10,
+            task_done=6,
+            task_percent=60.0,
+            task_rank=3,
+            class_size=30,
+            sign_total=4,
+            sign_attended=3,
+            sign_absent=1,
+            sign_percent=75.0,
+            work_total=5,
+            work_done=4,
+            work_score=88.5,
+        )
+        with (
+            patch.object(source, "_session", return_value=object()),
+            patch(
+                "Capabilities.Data.xuexitong.XuexitongSource.fetch_courses",
+                return_value=courses,
+            ),
+            patch(
+                "Capabilities.Data.xuexitong.XuexitongSource.fetch_study_tokens",
+                return_value=StudyTokens("p", "j"),
+            ),
+            patch(
+                "Capabilities.Data.xuexitong.XuexitongSource.fetch_course_study",
+                return_value=study,
+            ),
+        ):
+            rows = source.study_summaries()
+        self.assertEqual([row["course_id"] for row in rows], ["c1"])
+
     def test_detail_is_typed_and_updates_snapshot(self):
         detail = self.data.study_detail("c1")
         self.assertIsInstance(detail, StudyDetail)
@@ -103,6 +187,32 @@ class StudyCapabilityTest(unittest.TestCase):
         self.assertEqual(detail.sign_records[0].status, "已签")
         self.assertEqual(detail.task_points[0].status, "已完成")
         self.assertEqual([item.course_id for item in self.data.study_overview().items], ["c1"])
+        self.assertEqual(detail.warnings, [])
+
+    def test_captcha_fallback_keeps_signs(self):
+        self.store.replace([summary("c1", "课程一")])
+
+        class BlockedSource(FakeSource):
+            def study_detail(self, course_id: str) -> dict:
+                raise CaptchaRequired("学习通要求验证码")
+
+            def study_signs(self, course_id: str) -> dict:
+                return {
+                    "course_id": course_id,
+                    "class_id": "class-c1",
+                    "name": "课程一",
+                    "sign_records": [{
+                        "active_id": "a1", "name": "签到", "teacher": "张老师",
+                        "started_at": "2026-12-08 10:05:00", "status": "已签",
+                    }],
+                }
+
+        self.data._sources.xuexitong = BlockedSource()
+        detail = self.data.study_detail("c1")
+        self.assertEqual(detail.summary.course_id, "c1")
+        self.assertEqual(len(detail.sign_records), 1)
+        self.assertEqual(detail.task_points, [])
+        self.assertTrue(any("验证码" in text for text in detail.warnings))
 
     def test_unknown_course_raises_value_error(self):
         with self.assertRaises(ValueError):

@@ -9,6 +9,7 @@ from typing import Callable
 
 from flask import Blueprint, request
 
+from Kernel.exceptions import AuthRequired, CaptchaRequired, UpstreamError
 from Models import to_dict
 from Shell.Http import (
     CAPABILITIES_KEY, REFRESH_WORKER_KEY, STUDY_WORKER_KEY, ApiError, extension,
@@ -49,6 +50,12 @@ def _read(fn: Callable[[], object], level: str, *, single: bool = False):
         raise ApiError("invalid_request", "查询参数不合法") from exc
     except ApiError:
         raise
+    except CaptchaRequired as exc:
+        raise ApiError("captcha_required", exc.message) from exc
+    except AuthRequired as exc:
+        raise ApiError("not_logged_in", "尚未登录或登录已失效") from exc
+    except UpstreamError as exc:
+        raise ApiError("upstream_error", "上游服务暂不可用") from exc
     except Exception as exc:  # noqa: BLE001 - 不把上游异常文本写进响应
         raise ApiError("upstream_error", "数据暂不可用") from exc
     data = to_dict(value) if single else [to_dict(item) for item in value]  # type: ignore[arg-type]

@@ -1,8 +1,8 @@
 """学习统计的后台每日快照任务。
 
-只扫描摘要（每门课 4 次只读请求），不抓任务点与签到明细；明细留给详情页
-实时拉取。进程内单线程，启动后延迟几秒跑首轮，之后每 24 小时一次；
-页面上的「立即更新」通过 :meth:`StudyWorker.kick` 提前触发下一轮。
+只扫描摘要（每门课 4 次只读请求，已结课课程跳过），不抓任务点与签到明细；
+明细留给详情页实时拉取。进程内单线程，启动后延迟几秒跑首轮，之后每 24 小时
+一次；页面上的「立即更新」通过 :meth:`StudyWorker.kick` 提前触发下一轮。
 """
 from __future__ import annotations
 
@@ -97,8 +97,11 @@ class StudyWorker:
             self._busy.release()
 
     def _is_fresh(self) -> bool:
-        stamp, _ = self._data._study.load()
-        if not stamp:
+        stamp, rows = self._data._study.load()
+        if not stamp or not rows:
+            return False
+        # 旧快照没有 ended 字段：强制补扫一次，页面才能正确收起已结课课程。
+        if any("ended" not in row for row in rows):
             return False
         try:
             at = datetime.fromisoformat(stamp).replace(tzinfo=None)

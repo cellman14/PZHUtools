@@ -46,6 +46,7 @@ from Capabilities.Data.StudyStore import StudyStore
 from Capabilities.Data.news import NewsSource
 from Kernel.Clock import now_iso
 from Kernel.Log import get_logger
+from Kernel.exceptions import CaptchaRequired
 
 _log = get_logger("capabilities.data")
 _SUMMARY_LIMIT = 120
@@ -391,11 +392,16 @@ class Data:
 
         ``course_id`` 是学习通课程 ID（不含 ``chaoxing:course:`` 前缀）；
         找不到课程抛 ``ValueError``，上游故障照常抛 ``UpstreamError``。
+        ``stat2-ans`` 要求验证码时，若本机有快照且签到明细仍可取，返回带
+        ``warnings`` 的部分详情，不阻断「任课老师签到习惯」。
         """
         cid = str(course_id or "").strip()
         if not cid:
             raise ValueError("course_id 不能为空")
-        row = self._sources.xuexitong.study_detail(cid)
+        try:
+            row = self._sources.xuexitong.study_detail(cid)
+        except CaptchaRequired as exc:
+            return self._study_detail_fallback(cid, exc)
         raw_summary = dict(row.get("summary") or {})
         scanned_at = now_iso()
         raw_summary["scanned_at"] = scanned_at
@@ -411,17 +417,111 @@ class Data:
         tasks = [StudyTaskPoint(**item) for item in row.get("task_points") or []]
         return StudyDetail(summary=summary, sign_records=signs, task_points=tasks)
 
+    def _find_study_row(self, course_id: str) -> dict | None:
+        """从快照里找一门课的摘要；找不到返回 ``None``。"""
+        _, rows = self._study.load()
+        for row in rows:
+            if str(row.get("course_id") or "") == course_id:
+                return row
+        return None
+
+    def _study_detail_fallback(self, course_id: str, exc: CaptchaRequired) -> StudyDetail:
+        """统计接口被风控时，用快照摘要 + 可取的签到明细拼出部分详情。"""
+        snapshot = self._find_study_row(course_id)
+        if not snapshot:
+            raise exc
+        try:
+            summary = StudySummary(**snapshot)
+        except TypeError as bad_row:
+            _log.warning(
+                "study_snapshot_bad_row", course_id=course_id
+            )
+            raise exc from bad_row
+        warnings = ["学习通统计接口要求验证码：摘要来自每日快照，任务点明细暂不可用。"]
+        try:
+            signs_row = self._sources.xuexitong.study_signs(course_id)
+            signs = [
+                StudySignRecord(**item) for item in signs_row.get("sign_records") or []
+            ]
+        except Exception as sign_exc:  # noqa: BLE001 - 签到明细失败也保留摘要
+            _log.warning(
+                "study_signs_fallback_failed",
+                course_id=course_id,
+                error_type=type(sign_exc).__name__,
+            )
+            signs = []
+            warnings.append("签到明细暂不可用，可刷新登录态后重试。")
+        return StudyDetail(
+            summary=summary,
+            sign_records=signs,
+            task_points=[],
+            warnings=warnings,
+        )
+
     def _scan_study(self) -> int:
-        """重扫全部课程摘要、整体替换快照；返回写入条数。"""
+        """重扫课程摘要并合并进快照；返回快照总条数。
+
+        单门课失败（含验证码风控）时 ``study_summaries`` 会返回部分结果，
+        这里按 ``course_id`` 与旧快照合并，避免一次不完整的扫描把历史课程
+        从列表里清掉。旧快照缺少 ``ended`` 时，用课程列表补一次结课状态，
+        这样即使统计接口被风控，页面也能正确收起已结课课程。
+        """
         rows = self._sources.xuexitong.study_summaries()
-        if not rows:
+        _, existing = self._study.load()
+        needs_states = any(
+            "ended" not in row for row in [*existing, *rows]
+        )
+        if not rows and not needs_states:
             return 0
         stamp = now_iso()
         for row in rows:
             row["scanned_at"] = stamp
-        count = self._study.replace(rows, scanned_at=stamp)
-        _log.info("study_snapshot_refreshed", courses=count, scanned_at=stamp)
+        merged: dict[str, dict] = {}
+        for row in existing:
+            course_id = str(row.get("course_id") or "")
+            if course_id:
+                merged[course_id] = row
+        for row in rows:
+            course_id = str(row.get("course_id") or "")
+            if course_id:
+                merged[course_id] = row
+        if needs_states:
+            states = self._course_states()
+            for row in merged.values():
+                key = (
+                    str(row.get("course_id") or ""),
+                    str(row.get("class_id") or ""),
+                )
+                if key in states:
+                    row["ended"] = states[key] == 1
+        if not merged:
+            return 0
+        count = self._study.replace(list(merged.values()), scanned_at=stamp)
+        _log.info(
+            "study_snapshot_refreshed",
+            scanned=len(rows),
+            total=count,
+            scanned_at=stamp,
+        )
         return count
+
+    def _course_states(self) -> dict[tuple[str, str], int]:
+        """课程列表里的结课状态；取不到时返回空表，不阻断统计扫描。"""
+        fetch = getattr(self._sources.xuexitong, "courses", None)
+        if fetch is None:
+            return {}
+        try:
+            courses = fetch()
+        except Exception as exc:  # noqa: BLE001 - 补状态失败不影响统计结果
+            _log.warning("study_course_states_failed", error_type=type(exc).__name__)
+            return {}
+        states: dict[tuple[str, str], int] = {}
+        for course in courses:
+            course_id = str(getattr(course, "course_id", "") or "")
+            class_id = str(getattr(course, "class_id", "") or "")
+            if course_id:
+                states[(course_id, class_id)] = int(getattr(course, "state", 0) or 0)
+        return states
 
     # ── 公告 ──────────────────────────────────────────────────────
     def news(self, channel: str | None = None, limit: int = 50) -> list[News]:

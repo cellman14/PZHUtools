@@ -11,6 +11,8 @@
 | `mooc1-api.chaoxing.com` | 移动端课程/作业/考试列表（JSON 或 HTML） |
 | `mooc1.chaoxing.com` | 桌面端课程入口、考试说明页 |
 | `notice.chaoxing.com` | 收件箱通知列表 |
+| `stat2-ans.chaoxing.com` | 官方「学习记录」统计（任务点/签到/作业/任务点明细） |
+| `mobilelearn.chaoxing.com` | 签到明细（含发起教师与我的状态） |
 
 ## 认证
 
@@ -57,6 +59,9 @@
 | 考试列表 | `GET /exam-ans/exam/phone/examcode` | HTML 列表；可判过期 |
 | 考试说明 | `GET /exam-ans/exam/test/examcode/examnotes` | 补齐开始/结束时间 |
 | 收件箱 | `POST /pc/notice/getNoticeList` | JSON 列表（分页游标 `lastValue`） |
+| 学习统计 | `GET /study-data/index` → `job` / `sign` / `work` | 课程摘要；`pEnc`/`jobEnc` 每次现取 |
+| 签到明细 | `GET /v2/apis/signStat/getActiveList` | 含 `creatorName`、`other_id`（签到类型） |
+| 任务点明细 | `GET /stat2/task/s/progress/detail` | 每页最多 16 条，按 `totalPage` 翻页 |
 
 ## 失败与边界
 
@@ -65,6 +70,14 @@
 - 作业截止时间只认显式「截止时间」标签；「开始时间」不能当截止时间。
 - 考试列表里「未开始」条目可能没有完整跳转参数，此时 `exam_start/end` 为空，
   绝不猜测时间。
+- 学习统计接口连续请求后会触发风控：返回 `202`/`404` 提示页或
+  「【9010】操作异常，请输入图片中的验证码」。适配器抛 `CaptchaRequired`，
+  能力层翻译成 `captcha_required`（400）；后台扫描立即停止并保留旧快照，
+  页面提示用户刷新学习通登录态后重试。本项目不实现验证码绕过。
+- 签到明细接口对没有签到活动的课程返回 `result=0` +
+  `errorMsg="无此用户数据"`，按空明细处理，不视为失败。
+- `stat2-ans` 触发验证码时，`mobilelearn` 的签到明细通常仍可用；宿主用它做
+  部分详情回退，保证「任课老师签到习惯」不受统计接口风控影响。
 - 本项目不保存账号密码；只保存登录后的 Cookie。
 
 ## 验证建议

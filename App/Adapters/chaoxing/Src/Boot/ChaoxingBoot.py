@@ -17,6 +17,7 @@ from Adapters.chaoxing.works import WorkItem, fetch_pending_works
 from Adapters.chaoxing.exams import ExamItem, fetch_pending_exams
 from Adapters.chaoxing.messages import MessageItem, fetch_messages, parse_message_rows
 from Adapters.chaoxing.study_stats import (
+    CaptchaRequired,
     CourseStudy,
     SignRecord,
     StudyTokens,
@@ -57,6 +58,7 @@ __all__ = [
     "MessageItem",
     "fetch_messages",
     "parse_message_rows",
+    "CaptchaRequired",
     "CourseStudy",
     "SignRecord",
     "StudyTokens",

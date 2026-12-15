@@ -41,6 +41,19 @@ _SIGN_STATUS = {
     8: "事假",
 }
 
+#: ``other_id`` / ``activeType`` → 签到类型；官方 JS 用同一组编号。
+_SIGN_TYPE = {
+    2: "二维码签到",
+    3: "手势签到",
+    4: "位置签到",
+}
+
+_CAPTCHA_MARKERS = ("请输入图片中的验证码", "操作异常", "【9010】")
+
+
+class CaptchaRequired(SessionError):
+    """统计接口被风控拦截并要求图片验证码；继续自动请求只会加重限制。"""
+
 
 @dataclass(frozen=True)
 class StudyTokens:
@@ -77,6 +90,7 @@ class SignRecord:
     teacher: str
     started_at: str
     status: str
+    sign_type: str = "签到"
 
 
 @dataclass(frozen=True)
@@ -149,7 +163,29 @@ def _common(course: Course, tokens: StudyTokens) -> dict[str, str]:
     }
 
 
+def _looks_blocked(response: requests.Response) -> bool:
+    """识别学习通统计接口的验证码/风控提示页。
+
+    命中时返回 ``202``，也可能返回 ``404`` 的调试页或 ``200`` 的提示页；
+    这些响应都不是业务 JSON，继续请求只会加重限制。
+    """
+    text = response.text or ""
+    if response.status_code == 202:
+        return True
+    if response.status_code == 404 and (
+        "mooc-statistics" in text or "操作异常" in text
+    ):
+        return True
+    return any(marker in text for marker in _CAPTCHA_MARKERS)
+
+
+def _raise_if_blocked(response: requests.Response, what: str) -> None:
+    if _looks_blocked(response):
+        raise CaptchaRequired(f"学习通统计页要求验证码（{what}）")
+
+
 def _json(response: requests.Response, what: str) -> dict[str, Any]:
+    _raise_if_blocked(response, what)
     if response.status_code != 200:
         raise SessionError(f"HTTP {response.status_code} from {what}")
     try:
@@ -178,6 +214,7 @@ def fetch_study_tokens(session: requests.Session, course: Course) -> StudyTokens
         headers={"Referer": _course_referer(course)},
         timeout=45,
     )
+    _raise_if_blocked(response, "study-data")
     if response.status_code != 200:
         raise SessionError(f"HTTP {response.status_code} from study-data")
     text = response.text
@@ -253,6 +290,12 @@ def fetch_sign_records(
     )
     payload = _json(response, "signStat/getActiveList")
     if payload.get("result") != 1:
+        message = str(payload.get("errorMsg") or payload.get("msg") or "")
+        # 没有签到活动的课程会返回 result=0 + 「无此用户数据」，按空明细处理。
+        if payload.get("result") == 0 and (
+            "无此用户数据" in message or "没有数据" in message
+        ):
+            return []
         raise SessionError(f"signStat/getActiveList result={payload.get('result')!r}")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     rows = data.get("list") if isinstance(data.get("list"), list) else []
@@ -261,13 +304,18 @@ def fetch_sign_records(
         if not isinstance(row, dict):
             continue
         status_code = row.get("userStatus")
+        type_code = _opt_int(row.get("other_id"))
+        if type_code is None:
+            type_code = _opt_int(row.get("activeType"))
+        sign_type = _SIGN_TYPE.get(type_code, "签到")
         out.append(
             SignRecord(
                 active_id=str(row.get("activeid") or ""),
-                name=str(row.get("name") or ""),
+                name=str(row.get("name") or "").strip() or sign_type,
                 teacher=str(row.get("creatorName") or ""),
                 started_at=str(row.get("starttime") or "").split(".")[0],
                 status=_SIGN_STATUS.get(_opt_int(status_code), "其他"),
+                sign_type=sign_type,
             )
         )
     return out
@@ -342,6 +390,7 @@ def fetch_task_points(
 
 
 __all__ = [
+    "CaptchaRequired",
     "CourseStudy",
     "SignRecord",
     "StudyTokens",

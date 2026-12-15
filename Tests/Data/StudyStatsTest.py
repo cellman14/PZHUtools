@@ -16,6 +16,8 @@ if str(APP) not in sys.path:
 from Adapters.chaoxing.courses import Course  # noqa: E402
 from Adapters.chaoxing.session import SessionError  # noqa: E402
 from Adapters.chaoxing.study_stats import (  # noqa: E402
+    CaptchaRequired,
+    StudyTokens,
     fetch_course_study,
     fetch_sign_records,
     fetch_study_tokens,
@@ -78,6 +80,20 @@ class StudyTokensTest(unittest.TestCase):
                 Session({"/study-data/index": Response(status_code=403, text=page)}), COURSE
             )
 
+    def test_captcha_page_is_rejected(self):
+        page = "<html><title>提示页面</title><p>【9010】操作异常，请输入图片中的验证码</p></html>"
+        with self.assertRaises(CaptchaRequired):
+            fetch_study_tokens(
+                Session({"/study-data/index": Response(status_code=202, text=page)}), COURSE
+            )
+
+    def test_404_debug_page_is_rejected(self):
+        page = "<html><body>404 mooc-statistics2-abc</body></html>"
+        with self.assertRaises(CaptchaRequired):
+            fetch_study_tokens(
+                Session({"/study-data/index": Response(status_code=404, text=page)}), COURSE
+            )
+
 
 class CourseStudyTest(unittest.TestCase):
     def test_summary_maps_official_fields(self):
@@ -110,6 +126,12 @@ class CourseStudyTest(unittest.TestCase):
         self.assertEqual((row.sign_total, row.sign_attended, row.sign_absent), (2, 2, 0))
         self.assertEqual((row.work_total, row.work_done, row.work_score), (14, 13, 93.8))
 
+    def test_captcha_page_is_rejected(self):
+        page = "【9010】操作异常，请输入图片中的验证码"
+        session = Session({"/study-data/job": Response(status_code=202, text=page)})
+        with self.assertRaises(CaptchaRequired):
+            fetch_course_study(session, COURSE, StudyTokens("p", "j"))
+
 
 class SignRecordTest(unittest.TestCase):
     def test_status_and_teacher_are_mapped(self):
@@ -118,16 +140,23 @@ class SignRecordTest(unittest.TestCase):
             "data": {
                 "list": [
                     {
-                        "activeid": 1, "name": "二维码签到", "creatorName": "张老师",
+                        "activeid": 1, "name": "第十次课签到", "creatorName": "张老师",
                         "starttime": "2026-12-08 10:05:33.911", "userStatus": 1,
+                        "other_id": 2,
                     },
                     {
                         "activeid": 2, "name": "补签", "creatorName": "张老师",
                         "starttime": "2026-12-01 09:00:00", "userStatus": 2,
+                        "other_id": 3,
                     },
                     {
                         "activeid": 3, "name": "签到", "creatorName": "李老师",
                         "starttime": "2026-11-24 14:00:00", "userStatus": 0,
+                        "other_id": 4,
+                    },
+                    {
+                        "activeid": 4, "name": "", "creatorName": "李老师",
+                        "starttime": "2026-11-17 14:00:00", "userStatus": 1,
                     },
                 ]
             },
@@ -135,9 +164,18 @@ class SignRecordTest(unittest.TestCase):
         rows = fetch_sign_records(
             Session({"/v2/apis/signStat/getActiveList": Response(payload=payload)}), COURSE
         )
-        self.assertEqual([row.status for row in rows], ["已签", "代签", "缺勤"])
+        self.assertEqual([row.status for row in rows], ["已签", "代签", "缺勤", "已签"])
         self.assertEqual(rows[0].teacher, "张老师")
         self.assertEqual(rows[0].started_at, "2026-12-08 10:05:33")
+        self.assertEqual([row.sign_type for row in rows], ["二维码签到", "手势签到", "位置签到", "签到"])
+        self.assertEqual(rows[3].name, "签到")
+
+    def test_no_sign_data_is_empty(self):
+        payload = {"result": 0, "msg": None, "data": None, "errorMsg": "无此用户数据"}
+        rows = fetch_sign_records(
+            Session({"/v2/apis/signStat/getActiveList": Response(payload=payload)}), COURSE
+        )
+        self.assertEqual(rows, [])
 
 
 class TaskPointTest(unittest.TestCase):

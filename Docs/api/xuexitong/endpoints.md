@@ -136,3 +136,63 @@
 - 参数：`courseid`、`clazzid`、`cpi`、`ismooc2=1`、`v=2`、
   `pageHeader=8`（作业）/ `9`（考试）
 - 说明：上游会再下发 `enc`/`t`；缺任一身份参数时不生成链接，绝不猜测班级。
+
+## 12. 学习统计令牌
+
+- **GET** `https://stat2-ans.chaoxing.com/study-data/index`
+- 参数：`courseid`、`clazzid`、`cpi`、`ut=s`
+- 请求头：必须带课程页 Referer（`https://mooc1.chaoxing.com/mycourse/studentcourse?courseId=…&clazzid=…`）
+- 返回：HTML，含 `<input id="pEnc" value="…">` 与 `jobEnc = '…'`
+- 失败：
+  - 403 + 「长时间没有操作 / 没有此页面访问权限」→ 会话或 Referer 问题（`SessionError`）
+  - **202 / 404 / 200 的提示页** + 「【9010】操作异常，请输入图片中的验证码」
+    或 `mooc-statistics` 调试页 → 风控要求验证码（`CaptchaRequired`）
+- 备注：令牌是每次统计会话现取的；拿到后用于后续 job/sign/work 与任务点分页。
+
+## 13. 学习统计摘要（任务点 / 签到 / 作业）
+
+- **GET** `https://stat2-ans.chaoxing.com/study-data/job`
+  - 返回 JSON `data.publishJobNum`（任务点总数）、`data.job`（完成数）、
+    `data.jobPer`（完成率）、`data.jobRank`（班级排名）、`data.studentCount`
+- **POST** `https://stat2-ans.chaoxing.com/study-data/sign`
+  - 表单：`clazzid`、`courseid`、`cpi`、`ut=s`、`pEnc`
+  - 返回 JSON：`allCount`、`attendanceCount`、`realAbsenceCount`、`signPer`
+- **GET** `https://stat2-ans.chaoxing.com/study-data/work`
+  - 返回 JSON `data.receivedNum`（应交）、`data.finishCount`（已交）、
+    `data.workScore`（得分，字符串或数字）
+- 失败：非 200、非 JSON、验证码提示页（`CaptchaRequired`）
+
+## 14. 签到明细（含发起教师）
+
+- **GET** `https://mobilelearn.chaoxing.com/v2/apis/signStat/getActiveList`
+- 参数：`classId`、`courseId`、`puid`（Cookie 的 `_uid`/`UID`）、`pageSize=9999`
+- 请求头：Referer `https://mobilelearn.chaoxing.com/page/sign/signStatisticsDetail`
+- 返回：JSON `result=1` 时 `data.list[]`：
+  | 字段 | 含义 |
+  |---|---|
+  | `activeid` | 活动 ID |
+  | `name` | 活动名称（可能为空） |
+  | `creatorName` | 发起教师 |
+  | `starttime` | 开始时间，带毫秒 |
+  | `userStatus` | 0/5 缺勤、1 已签、2 代签、4 请假、7 病假、8 事假 |
+  | `other_id` / `activeType` | 2 二维码签到、3 手势签到、4 位置签到，其他为普通签到 |
+- `result=0` + `errorMsg="无此用户数据"`：课程没有签到活动，按空明细处理，不算失败。
+- 其他 `result != 1`：`SessionError`。
+
+## 15. 任务点明细（分页）
+
+- **GET** `https://stat2-ans.chaoxing.com/stat2/task/s/progress/detail`
+- 参数：`clazzid`、`courseid`、`cpi`、`ut=s`、`pEnc`（jobEnc）、
+  `page`、`pageSize=16`、`status=0`
+- 请求头：Referer 为 `/stat2/task/s/index?...`（带同一组身份参数）
+- 返回：JSON `data.results[]`（章节）→ `list[]`（任务点），
+  `data.pageInfo.totalPage` 控制分页；超过 16 条/页上游会返回 400。
+- 失败：非 200、非 JSON、验证码提示页（`CaptchaRequired`）。
+
+## 16. 课程结课状态
+
+- 课程列表 `content.state == 1` 对应桌面「已开启结课模式」（学习不再统计成绩）；
+  与桌面课程列表页上的「已开启结课模式」文案一致。
+- `content.isstart` / `isretire` / `course.coursestate` 不能可靠区分是否结课，
+  不要用它们做过滤；`state` 才是可靠信号。
+- 已结课课程仍可能保留历史统计，页面默认收起，可切换「已结课」筛选查看。

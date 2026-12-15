@@ -94,6 +94,7 @@ export interface StudySummary {
   work_done: number;
   work_score: number | null;
   scanned_at: string;
+  ended: boolean;
   level: 'L1';
 }
 
@@ -109,6 +110,7 @@ export interface StudySignRecord {
   teacher: string;
   started_at: string;
   status: string;
+  sign_type: string;
   level: 'L1';
 }
 
@@ -128,6 +130,7 @@ export interface StudyDetail {
   summary: StudySummary;
   sign_records: StudySignRecord[];
   task_points: StudyTaskPoint[];
+  warnings: string[];
   level: 'L1';
 }
 
@@ -300,7 +303,12 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = TIME
     });
   } catch (error) {
     const aborted = controller.signal.aborted;
-    throw new ApiFailure(aborted ? 'timeout' : 'network_error', aborted ? '本机服务响应超时' : '无法连接本机服务');
+    throw new ApiFailure(
+      aborted ? 'timeout' : 'network_error',
+      aborted
+        ? '本机服务响应超时，请稍后重试'
+        : '无法连接本机服务，请先启动看板（双击仓库根目录的「启动.cmd」，或运行 .venv\\Scripts\\python.exe App\\Main.py）',
+    );
   } finally {
     window.clearTimeout(timer);
   }

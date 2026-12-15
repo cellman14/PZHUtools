@@ -21,6 +21,8 @@ class Course:
     key: str
     name: str
     teacher: str
+    #: ``content.state == 1`` 表示课程已开启结课模式（学习不再统计成绩）。
+    state: int = 0
 
 
 def course_module_url(course: Course, kind: str) -> str:
@@ -75,6 +77,10 @@ def fetch_courses(session: requests.Session) -> list[Course]:
             course_blob = content["course"]["data"][0]
             if not isinstance(course_blob, dict):
                 continue
+            try:
+                state = int(content.get("state") or 0)
+            except (TypeError, ValueError):
+                state = 0
             out.append(
                 Course(
                     course_id=str(course_blob["id"] or "").strip(),
@@ -83,6 +89,7 @@ def fetch_courses(session: requests.Session) -> list[Course]:
                     key=str(ch.get("key", "")),
                     name=str(course_blob.get("name", "")).strip(),
                     teacher=str(course_blob.get("teacherfactor", "")).strip(),
+                    state=state,
                 )
             )
         except (KeyError, IndexError, TypeError):

@@ -8,7 +8,6 @@
   export let lastSync: Date | null = null;
   export let onRead: (id: string) => void = () => {};
   export let onReadAll: () => void = () => {};
-  export let onNotify: (text: string) => void = () => {};
 
   const CHANNEL_LABELS: Record<string, string> = {
     board: '公告栏', pdyw: '攀大要闻', tzgg: '通知公告', dorm: '学生社区',
@@ -63,25 +62,13 @@
       return (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
     });
   $: active = rows.find((row) => row.id === selected) ?? rows[0] ?? null;
+  $: activeSource = safeUrl(active?.url);
   $: unread = messagesView.filter((m) => m.unread).length;
 
   function open(row: Row): void {
     selected = row.id;
     reading = true;
     if (row.unread && row.kind === 'chaoxing') onRead(row.id);
-  }
-
-  function openSource(row: Row): void {
-    if (!row.url) {
-      onNotify('这条内容没有可打开的来源链接');
-      return;
-    }
-    const href = safeUrl(row.url);
-    if (!href) {
-      onNotify('来源链接不是 http(s) 地址，已阻止打开');
-      return;
-    }
-    window.open(href, '_blank', 'noopener');
   }
 </script>
 
@@ -139,10 +126,10 @@
         </div>
         <div class="reader-body"><p>{active.summary || '这条内容没有摘要，可在来源页面查看全文。'}</p></div>
         <div class="reader-foot">
-          {#if active.url}
-            <button class="btn" on:click={() => openSource(active)}><Icon name="external" />在来源中打开</button>
+          {#if activeSource}
+            <a class="btn" href={activeSource} target="_blank" rel="noopener noreferrer" title="在新标签页查看原文"><Icon name="external" />查看原文</a>
           {:else}
-            <button class="btn" disabled title="上游没有提供链接"><Icon name="external" />在来源中打开</button>
+            <button class="btn" disabled title={active.url ? '来源链接不是有效的 http(s) 地址' : '上游没有提供链接'}><Icon name="external" />查看原文</button>
           {/if}
           {#if active.unread}<button class="btn ghost" on:click={() => onRead(active.id)}>标为已读</button>{/if}
         </div>

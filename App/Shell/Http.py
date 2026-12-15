@@ -13,7 +13,13 @@ from typing import Any
 from flask import Response, current_app, jsonify
 
 from Kernel.Clock import now_iso
-from Kernel.exceptions import AppError, AuthRequired, ConfigError, UpstreamError
+from Kernel.exceptions import (
+    AppError,
+    AuthRequired,
+    CaptchaRequired,
+    ConfigError,
+    UpstreamError,
+)
 
 #: ``app.extensions`` 的键；路由只经这里取宿主装配的对象。
 CAPABILITIES_KEY = "pzhutools_capabilities"
@@ -83,6 +89,8 @@ def response_for_error(exc: Exception) -> tuple[Response, int]:
         return fail_response(exc.code, exc.message, status=exc.status)
     if isinstance(exc, AuthRequired):
         return fail_response("not_logged_in", "尚未登录或登录已失效")
+    if isinstance(exc, CaptchaRequired):
+        return fail_response("captcha_required", exc.message)
     if isinstance(exc, UpstreamError):
         return fail_response("upstream_error", "上游服务暂不可用")
     if isinstance(exc, ConfigError):
