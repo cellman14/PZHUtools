@@ -191,7 +191,7 @@ def _run_dev(argv: list[str]) -> int:
         toolbox.scheduler.start()
         log.info("dev_jobs_started")
 
-    study_worker = StudyWorker(capabilities.data)
+    study_worker = StudyWorker(capabilities.study_service)
     refresh_worker = RefreshWorker(
         data,
         store=capabilities.refresh_store,

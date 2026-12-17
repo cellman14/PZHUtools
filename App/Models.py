@@ -157,6 +157,27 @@ class StudyOverview:
 
 
 @dataclass(frozen=True)
+class StudyCandidate:
+    """选课阶段展示的一门候选课程；``status`` 为 active/completed/ended/unknown。"""
+
+    course_id: str
+    class_id: str
+    name: str
+    teacher: str
+    ended: bool
+    status: str
+    scanned_at: str = ""
+    task_total: int = 0
+    task_done: int = 0
+    task_percent: float = 0.0
+    sign_total: int = 0
+    sign_attended: int = 0
+    work_total: int = 0
+    work_done: int = 0
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
 class StudySignRecord:
     """一次签到的记录，``status`` 已翻译成「已签 / 缺勤 / 代签 …」。"""
 
@@ -167,6 +188,10 @@ class StudySignRecord:
     status: str
     #: 签到类型：二维码签到 / 手势签到 / 位置签到 / 签到；旧数据为空。
     sign_type: str = ""
+    #: 相对课表的签到时机：课前 / 课中 / 课后 / 未匹配课表。
+    timing_phase: str = ""
+    #: 距上课开始或结束的分钟数：课前为提前、课中为已进行、课后为延后。
+    timing_minutes: int | None = None
     level: Level = "L1"
 
 
@@ -186,8 +211,41 @@ class StudyTaskPoint:
 
 
 @dataclass(frozen=True)
+class StudyTeacherHabit:
+    """一位老师在已跟踪课程里的签到习惯汇总。"""
+
+    teacher: str
+    total: int
+    courses: list[str]
+    methods: list[dict]
+    statuses: list[dict]
+    phases: list[dict]
+    typical_before_minutes: int | None
+    typical_during_minutes: int | None
+    typical_after_minutes: int | None
+    common_starts: list[dict]
+    weekdays: list[dict]
+    periods: list[dict]
+    last: str | None
+    average_gap_days: float | None
+    recent: list[dict] = field(default_factory=list)
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
+class StudyTeacherOverview:
+    """按老师聚合的签到习惯；``unmatched`` 是没匹配上课表的签到次数。"""
+
+    habits: list[StudyTeacherHabit]
+    courses: int
+    sign_total: int
+    unmatched: int
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
 class StudyDetail:
-    """单门课的统计详情：摘要 + 签到记录 + 任务点。
+    """单门课的统计详情：摘要 + 签到记录 + 任务点 + 老师习惯。
 
     ``warnings`` 说明部分数据来自快照或实时拉取失败，前端据此提示用户。
     """
@@ -196,6 +254,7 @@ class StudyDetail:
     sign_records: list[StudySignRecord]
     task_points: list[StudyTaskPoint]
     warnings: list[str] = field(default_factory=list)
+    habits: list[StudyTeacherHabit] = field(default_factory=list)
     level: Level = "L1"
 
 
@@ -213,9 +272,12 @@ __all__ = [
     "ProviderInfo",
     "Schedule",
     "StudyDetail",
+    "StudyCandidate",
     "StudyOverview",
     "StudySignRecord",
     "StudySummary",
+    "StudyTeacherHabit",
+    "StudyTeacherOverview",
     "StudyTaskPoint",
     "Term",
     "Todo",

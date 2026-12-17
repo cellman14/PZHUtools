@@ -1,8 +1,8 @@
-"""学习统计快照的 SQLite 读写。
+"""学习统计相关的 SQLite 读写。
 
-快照只存摘要（``StudySummary`` 的 JSON），不存签到与任务点明细；明细在
-打开课程时实时拉取。写入方只有每日后台扫描与详情页回写，读取方是
-``Data.study_overview()``。
+除课程摘要快照外，还保存宿主内部状态：已选课程、全量扫描的候选课程、
+签到与任务点缓存，以及选课确认等元数据。工具只能经 ``Data`` 读摘要与
+详情缓存，选课与扫描状态只供 Shell 使用。
 
 读连接与 ``Archive`` 一样用 ``?mode=ro``：库不存在或表未建时返回空，
 不创建文件、不把 ``sqlite3`` 异常抛给上层。
@@ -80,6 +80,167 @@ class StudyStore:
         try:
             with Sqlite.transaction(conn):
                 self._insert(conn, row, stamp)
+        finally:
+            conn.close()
+
+    def tracked(self) -> list[dict]:
+        """返回已确认跟踪的课程；按加入时间升序。"""
+        with self._read_connection() as conn:
+            if conn is None:
+                return []
+            try:
+                rows = conn.execute(
+                    "SELECT course_id, class_id, name, added_at FROM study_tracked"
+                    " ORDER BY added_at, course_id"
+                ).fetchall()
+            except sqlite3.Error as exc:
+                _log.warning("study_tracked_query_failed", error=str(exc))
+                return []
+        return [dict(row) for row in rows]
+
+    def set_tracked(self, rows: list[dict]) -> int:
+        """整体替换已跟踪课程；空列表表示清空选择。"""
+        conn = Sqlite.connect(self._path)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute("DELETE FROM study_tracked")
+                for row in rows:
+                    conn.execute(
+                        "INSERT INTO study_tracked"
+                        " (course_id, class_id, name, added_at) VALUES (?, ?, ?, ?)",
+                        (
+                            str(row.get("course_id") or ""),
+                            str(row.get("class_id") or ""),
+                            str(row.get("name") or ""),
+                            str(row.get("added_at") or now_iso()),
+                        ),
+                    )
+        finally:
+            conn.close()
+        return len(rows)
+
+    def candidates(self) -> list[dict]:
+        """返回最近一次全量扫描看到的课程（含已结课）。"""
+        with self._read_connection() as conn:
+            if conn is None:
+                return []
+            try:
+                rows = conn.execute(
+                    "SELECT course_id, class_id, name, teacher, ended, scanned_at"
+                    " FROM study_courses ORDER BY name, course_id"
+                ).fetchall()
+            except sqlite3.Error as exc:
+                _log.warning("study_courses_query_failed", error=str(exc))
+                return []
+        return [dict(row) for row in rows]
+
+    def save_candidates(self, rows: list[dict], *, scanned_at: str | None = None) -> int:
+        """整体替换候选课程列表；``rows`` 为空时保留旧列表。"""
+        if not rows:
+            return 0
+        stamp = scanned_at or now_iso()
+        conn = Sqlite.connect(self._path)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute("DELETE FROM study_courses")
+                for row in rows:
+                    conn.execute(
+                        "INSERT INTO study_courses"
+                        " (course_id, class_id, name, teacher, ended, scanned_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            str(row.get("course_id") or ""),
+                            str(row.get("class_id") or ""),
+                            str(row.get("name") or ""),
+                            str(row.get("teacher") or ""),
+                            1 if row.get("ended") else 0,
+                            stamp,
+                        ),
+                    )
+        finally:
+            conn.close()
+        return len(rows)
+
+    def detail(self, course_id: str) -> dict | None:
+        """返回一门课的签到/任务点缓存；没有缓存返回 ``None``。"""
+        with self._read_connection() as conn:
+            if conn is None:
+                return None
+            try:
+                row = conn.execute(
+                    "SELECT sign_records, task_points, fetched_at FROM study_detail_cache"
+                    " WHERE course_id = ?",
+                    (str(course_id or ""),),
+                ).fetchone()
+            except sqlite3.Error as exc:
+                _log.warning("study_detail_cache_query_failed", error=str(exc))
+                return None
+        if row is None:
+            return None
+        out: dict = {"fetched_at": str(row["fetched_at"] or "")}
+        for key in ("sign_records", "task_points"):
+            try:
+                parsed = json.loads(str(row[key] or "[]"))
+            except ValueError:
+                parsed = []
+            out[key] = parsed if isinstance(parsed, list) else []
+        return out
+
+    def save_detail(
+        self,
+        course_id: str,
+        sign_records: list[dict],
+        task_points: list[dict],
+        *,
+        fetched_at: str | None = None,
+    ) -> None:
+        """写入或更新单门课的签到/任务点缓存。"""
+        stamp = fetched_at or now_iso()
+        conn = Sqlite.connect(self._path)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute(
+                    "INSERT INTO study_detail_cache"
+                    " (course_id, sign_records, task_points, fetched_at)"
+                    " VALUES (?, ?, ?, ?)"
+                    " ON CONFLICT(course_id) DO UPDATE SET"
+                    " sign_records=excluded.sign_records,"
+                    " task_points=excluded.task_points,"
+                    " fetched_at=excluded.fetched_at",
+                    (
+                        str(course_id or ""),
+                        json.dumps(sign_records, ensure_ascii=False),
+                        json.dumps(task_points, ensure_ascii=False),
+                        stamp,
+                    ),
+                )
+        finally:
+            conn.close()
+
+    def meta(self, key: str, default: str | None = None) -> str | None:
+        """读取一个宿主状态值；不存在时返回 ``default``。"""
+        with self._read_connection() as conn:
+            if conn is None:
+                return default
+            try:
+                row = conn.execute(
+                    "SELECT value FROM study_meta WHERE key = ?", (str(key),)
+                ).fetchone()
+            except sqlite3.Error as exc:
+                _log.warning("study_meta_query_failed", error=str(exc))
+                return default
+        return None if row is None else str(row["value"])
+
+    def set_meta(self, key: str, value: str) -> None:
+        """写入一个宿主状态值。"""
+        conn = Sqlite.connect(self._path)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute(
+                    "INSERT INTO study_meta (key, value) VALUES (?, ?)"
+                    " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (str(key), str(value)),
+                )
         finally:
             conn.close()
 

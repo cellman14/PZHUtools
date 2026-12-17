@@ -1,6 +1,7 @@
 /** 演示数据（合成，不含真实账号与真实抓包内容），仅 ?demo=1 时使用。 */
 import type {
-  Course, Message, News, Schedule, SchemaPage, Status, StudyDetail, StudyOverview, Todo, ToolRecord,
+  Course, Message, News, Schedule, SchemaPage, Status, StudyCandidate, StudyDetail, StudyOverview,
+  StudyTeacherOverview, Todo, ToolRecord,
 } from './api';
 import { addDays, dateKey, pad2 } from './format';
 
@@ -186,16 +187,71 @@ export const demoStudyOverview: StudyOverview = {
   level: 'L1',
 };
 
+export const demoStudyCandidates: StudyCandidate[] = [
+  {
+    course_id: demoSummary.course_id, class_id: demoSummary.class_id, name: demoSummary.name,
+    teacher: '张会', ended: false, status: 'active', scanned_at: demoSummary.scanned_at,
+    task_total: demoSummary.task_total, task_done: demoSummary.task_done, task_percent: demoSummary.task_percent,
+    sign_total: demoSummary.sign_total, sign_attended: demoSummary.sign_attended,
+    work_total: demoSummary.work_total, work_done: demoSummary.work_done, level: 'L1',
+  },
+  {
+    course_id: 'demo-2', class_id: 'demo-class-2', name: '数据结构', teacher: '张会',
+    ended: false, status: 'completed', scanned_at: demoSummary.scanned_at,
+    task_total: 30, task_done: 30, task_percent: 100, sign_total: 8, sign_attended: 8,
+    work_total: 6, work_done: 6, level: 'L1',
+  },
+  {
+    course_id: 'demo-3', class_id: 'demo-class-3', name: '大学物理', teacher: '张会',
+    ended: true, status: 'ended', scanned_at: demoSummary.scanned_at,
+    task_total: 24, task_done: 24, task_percent: 100, sign_total: 6, sign_attended: 6,
+    work_total: 4, work_done: 4, level: 'L1',
+  },
+];
+
+const demoHabit = {
+  teacher: '张会',
+  total: 2,
+  courses: [demoSummary.name],
+  methods: [{ label: '二维码签到', count: 1 }, { label: '手势签到', count: 1 }],
+  statuses: [{ label: '已签', count: 2 }],
+  phases: [{ label: '课前', count: 1 }, { label: '课中', count: 1 }],
+  typical_before_minutes: 5,
+  typical_during_minutes: 12,
+  typical_after_minutes: null,
+  common_starts: [{ label: '10:12', count: 1 }, { label: '10:15', count: 1 }],
+  weekdays: [{ label: '周一', count: 1 }, { label: '周二', count: 1 }],
+  periods: [{ label: '上午', count: 2 }],
+  last: at(-7, 10, 12),
+  average_gap_days: 7.0,
+  recent: [
+    { name: '第十次课签到', course: demoSummary.name, started_at: at(-14, 10, 5), status: '已签', sign_type: '二维码签到', timing_phase: '课前', timing_minutes: 5 },
+    { name: '第十一次课签到', course: demoSummary.name, started_at: at(-7, 10, 12), status: '已签', sign_type: '手势签到', timing_phase: '课中', timing_minutes: 12 },
+  ],
+  level: 'L1' as const,
+};
+
 export const demoStudyDetail: StudyDetail = {
   summary: demoSummary,
-  sign_records: [
-    { active_id: '1', name: '第十次课签到', teacher: '张会', started_at: at(-14, 10, 15), status: '已签', sign_type: '二维码签到', level: 'L1' },
-    { active_id: '2', name: '第十一次课签到', teacher: '张会', started_at: at(-7, 10, 12), status: '已签', sign_type: '手势签到', level: 'L1' },
-  ],
+  sign_records: [],
   task_points: [
     { chapter: 'maven', label: '1.1', name: 'Maven安装.mp4', kind: '视频', status: '未完成', duration: '5.6分钟', watched: '0.0分钟', complete_time: '', level: 'L1' },
     { chapter: 'maven', label: '1.2', name: 'jdk的安装.mp4', kind: '视频', status: '已完成', duration: '4.0分钟', watched: '4.0分钟', complete_time: '2026-12-01 20:14', level: 'L1' },
   ],
   warnings: [],
+  habits: [demoHabit],
+  level: 'L1',
+};
+
+demoStudyDetail.sign_records = [
+  { active_id: '1', name: '第十次课签到', teacher: demoHabit.teacher, started_at: at(-14, 10, 5), status: '已签', sign_type: '二维码签到', timing_phase: '课前', timing_minutes: 5, level: 'L1' },
+  { active_id: '2', name: '第十一次课签到', teacher: demoHabit.teacher, started_at: at(-7, 10, 12), status: '已签', sign_type: '手势签到', timing_phase: '课中', timing_minutes: 12, level: 'L1' },
+];
+
+export const demoStudyTeachers: StudyTeacherOverview = {
+  habits: [demoHabit],
+  courses: demoStudyCandidates.length,
+  sign_total: 2,
+  unmatched: 0,
   level: 'L1',
 };

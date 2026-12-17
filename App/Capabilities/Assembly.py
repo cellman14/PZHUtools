@@ -19,6 +19,7 @@ from Capabilities.Data.Archive import Archive
 from Capabilities.Data.Capability import Data
 from Capabilities.Data.RefreshStore import RefreshStore
 from Capabilities.Data.SnapshotStore import SnapshotStore
+from Capabilities.Data.StudyService import StudyService
 from Capabilities.Data.StudyStore import StudyStore
 
 
@@ -29,6 +30,7 @@ class Capabilities:
     accounts: Accounts
     data: Data
     study_store: StudyStore
+    study_service: StudyService
     snapshot: SnapshotStore
     refresh_store: RefreshStore
 
@@ -51,15 +53,17 @@ def build_capabilities(
     )
     study_store = StudyStore(db_path)
     snapshot = SnapshotStore(db_path)
+    data = Data(
+        data_sources,
+        Archive(db_path),
+        snapshot=snapshot,
+        study_store=study_store,
+    )
     return Capabilities(
         accounts=Accounts(manager, shared_vault),
-        data=Data(
-            data_sources,
-            Archive(db_path),
-            snapshot=snapshot,
-            study_store=study_store,
-        ),
+        data=data,
         study_store=study_store,
+        study_service=StudyService(data, data_sources, study_store),
         snapshot=snapshot,
         refresh_store=RefreshStore(db_path),
     )

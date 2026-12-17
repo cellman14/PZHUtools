@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 
@@ -172,8 +173,12 @@ class XuexitongSource(SourceFacade):
         return {key: urls for key, urls in links.items() if key not in ambiguous}
 
     # ── 学习统计 ──────────────────────────────────────────────────
-    def study_summaries(self) -> list[dict]:
-        """全部课程的学习统计摘要。
+    def study_summaries(
+        self,
+        only: set[str] | None = None,
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> list[dict]:
+        """学习统计摘要；``only`` 非空时只扫指定课程。
 
         单门课失败只跳过该课；遇到验证码立即停止，保留已拿到的部分；
         已结课课程跳过，沿用旧快照。课程之间留出间隔，降低风控概率。
@@ -183,20 +188,23 @@ class XuexitongSource(SourceFacade):
             courses = fetch_courses(session)
         except SessionError as exc:
             raise_upstream("学习通", exc)
-        out: list[dict] = []
+        selected: list = []
         seen: set[tuple[str, str]] = set()
-        first = True
         for course in courses:
             key = (course.course_id, course.class_id)
             if not all(key) or key in seen:
                 continue
             seen.add(key)
+            if only is not None and course.course_id not in only:
+                continue
             # 已结课课程保留最后一次快照即可，不再消耗统计接口的请求预算。
             if course.state == 1:
                 continue
-            if not first:
+            selected.append(course)
+        out: list[dict] = []
+        for index, course in enumerate(selected, start=1):
+            if index > 1:
                 time.sleep(_SCAN_GAP_SEC)
-            first = False
             try:
                 tokens = fetch_study_tokens(session, course)
                 study = fetch_course_study(session, course, tokens)
@@ -214,8 +222,59 @@ class XuexitongSource(SourceFacade):
                     course_id=course.course_id,
                     error_type=type(exc).__name__,
                 )
-                continue
-            out.append(_study_row(course, study))
+            else:
+                out.append(_study_row(course, study))
+            if progress is not None:
+                progress(index, len(selected), str(course.name or ""))
+        return out
+
+    def study_batch(
+        self,
+        course_ids: set[str],
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> list[dict]:
+        """批量抓指定课程的摘要与签到明细，课程列表只请求一次。
+
+        遇到验证码立即停止并保留已拿到的部分；单门课的会话故障只跳过该课。
+        """
+        session = self._session()
+        try:
+            courses = fetch_courses(session)
+        except SessionError as exc:
+            raise_upstream("学习通", exc)
+        selected = [
+            course for course in courses
+            if course.course_id in course_ids and course.course_id and course.class_id
+            and course.state != 1
+        ]
+        out: list[dict] = []
+        for index, course in enumerate(selected, start=1):
+            if index > 1:
+                time.sleep(_SCAN_GAP_SEC)
+            try:
+                tokens = fetch_study_tokens(session, course)
+                study = fetch_course_study(session, course, tokens)
+                signs = fetch_sign_records(session, course)
+            except StudyCaptchaRequired as exc:
+                _log.warning(
+                    "study_batch_captcha",
+                    course_id=course.course_id,
+                    error_type=type(exc).__name__,
+                )
+                break
+            except SessionError as exc:
+                _log.warning(
+                    "study_batch_skipped",
+                    course_id=course.course_id,
+                    error_type=type(exc).__name__,
+                )
+            else:
+                out.append({
+                    "summary": _study_row(course, study),
+                    "sign_records": [asdict(item) for item in signs],
+                })
+            if progress is not None:
+                progress(index, len(selected), str(course.name or ""))
         return out
 
     def study_detail(self, course_id: str) -> dict:

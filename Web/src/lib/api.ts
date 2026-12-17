@@ -104,6 +104,24 @@ export interface StudyOverview {
   level: 'L1';
 }
 
+export interface StudyCandidate {
+  course_id: string;
+  class_id: string;
+  name: string;
+  teacher: string;
+  ended: boolean;
+  status: 'active' | 'completed' | 'ended' | 'unknown';
+  scanned_at: string;
+  task_total: number;
+  task_done: number;
+  task_percent: number;
+  sign_total: number;
+  sign_attended: number;
+  work_total: number;
+  work_done: number;
+  level: 'L1';
+}
+
 export interface StudySignRecord {
   active_id: string;
   name: string;
@@ -111,6 +129,8 @@ export interface StudySignRecord {
   started_at: string;
   status: string;
   sign_type: string;
+  timing_phase: string;
+  timing_minutes: number | null;
   level: 'L1';
 }
 
@@ -126,11 +146,59 @@ export interface StudyTaskPoint {
   level: 'L1';
 }
 
+export interface StudyTeacherHabit {
+  teacher: string;
+  total: number;
+  courses: string[];
+  methods: Array<{ label: string; count: number }>;
+  statuses: Array<{ label: string; count: number }>;
+  phases: Array<{ label: string; count: number }>;
+  typical_before_minutes: number | null;
+  typical_during_minutes: number | null;
+  typical_after_minutes: number | null;
+  common_starts: Array<{ label: string; count: number }>;
+  weekdays: Array<{ label: string; count: number }>;
+  periods: Array<{ label: string; count: number }>;
+  last: string | null;
+  average_gap_days: number | null;
+  recent: Array<{
+    name: string; course: string; started_at: string; status: string;
+    sign_type: string; timing_phase: string; timing_minutes: number | null;
+  }>;
+  level: 'L1';
+}
+
+export interface StudyTeacherOverview {
+  habits: StudyTeacherHabit[];
+  courses: number;
+  sign_total: number;
+  unmatched: number;
+  level: 'L1';
+}
+
+export interface StudyScanStatus {
+  confirmed: boolean;
+  tracked: number;
+  tracked_ids: string[];
+  last_full_scan_at: string | null;
+  last_scan_at: string | null;
+  warning: string;
+  running: boolean;
+  scanning: boolean;
+  scope: string | null;
+  last_scope: string | null;
+  done: number;
+  total: number;
+  course: string | null;
+  last_run: string | null;
+}
+
 export interface StudyDetail {
   summary: StudySummary;
   sign_records: StudySignRecord[];
   task_points: StudyTaskPoint[];
   warnings: string[];
+  habits: StudyTeacherHabit[];
   level: 'L1';
 }
 
@@ -361,8 +429,17 @@ export const api = {
   courses: (): Promise<Course[]> => get<Course[]>('/api/data/courses'),
   news: (): Promise<News[]> => get<News[]>('/api/data/news'),
   studyOverview: (): Promise<StudyOverview> => get<StudyOverview>('/api/data/study/overview'),
+  studyCandidates: (): Promise<StudyCandidate[]> => get<StudyCandidate[]>('/api/data/study/candidates'),
+  studyTeachers: (): Promise<StudyTeacherOverview> =>
+    get<StudyTeacherOverview>('/api/data/study/teachers'),
+  studyStatus: (): Promise<StudyScanStatus> => get<StudyScanStatus>('/api/data/study/status'),
+  studyScan: (): Promise<{ started: boolean }> => post<{ started: boolean }>('/api/data/study/scan'),
+  studyTracked: (courseIds: string[]): Promise<{ saved: number }> =>
+    put<{ saved: number }>('/api/data/study/tracked', { course_ids: courseIds }),
   studyDetail: (courseId: string): Promise<StudyDetail> =>
     request<StudyDetail>(`/api/data/study/${encodeURIComponent(courseId)}`, {}, 60_000),
+  studyRefreshDetail: (courseId: string): Promise<StudyDetail> =>
+    post<StudyDetail>(`/api/data/study/${encodeURIComponent(courseId)}/refresh`),
   studyRefresh: (): Promise<{ started: boolean }> => post<{ started: boolean }>('/api/data/study/refresh'),
   refreshData: (targets: string[] | null = null, force = false): Promise<RefreshResult> =>
     post<RefreshResult>('/api/data/refresh', targets ? { targets, force } : { force }),

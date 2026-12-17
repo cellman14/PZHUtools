@@ -60,7 +60,7 @@
 | 考试说明 | `GET /exam-ans/exam/test/examcode/examnotes` | 补齐开始/结束时间 |
 | 收件箱 | `POST /pc/notice/getNoticeList` | JSON 列表（分页游标 `lastValue`） |
 | 学习统计 | `GET /study-data/index` → `job` / `sign` / `work` | 课程摘要；`pEnc`/`jobEnc` 每次现取 |
-| 签到明细 | `GET /v2/apis/signStat/getActiveList` | 含 `creatorName`、`other_id`（签到类型） |
+| 签到明细 | `GET /v2/apis/signStat/getActiveList` | 含 `creatorName`、`other_id`（普通 / 二维码 / 手势 / 位置 / 签到码）；实测无人脸验证 / 滑块验证 / 结束时间字段，详见 `endpoints.md` 第 14 节 |
 | 任务点明细 | `GET /stat2/task/s/progress/detail` | 每页最多 16 条，按 `totalPage` 翻页 |
 
 ## 失败与边界

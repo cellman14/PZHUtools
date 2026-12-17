@@ -116,22 +116,76 @@ def build_blueprint() -> Blueprint:
 
     @bp.get("/api/data/study/overview")
     def study_overview():
-        """学习统计摘要（读每日快照，L1）。"""
+        """已选课程的学习统计摘要（读本机缓存，L1）。"""
         data = extension(CAPABILITIES_KEY).data
         return _read(data.study_overview, "L1", single=True)
 
-    @bp.get("/api/data/study/<course_id>")
-    def study_detail(course_id):
-        """单门课的任务点与签到明细（实时，L1）。"""
-        data = extension(CAPABILITIES_KEY).data
-        return _read(lambda: data.study_detail(course_id), "L1", single=True)
+    @bp.get("/api/data/study/candidates")
+    def study_candidates():
+        """选课用的全部候选课程及状态（L1）。"""
+        service = extension(CAPABILITIES_KEY).study_service
+        return _read(service.candidates, "L1")
+
+    @bp.get("/api/data/study/teachers")
+    def study_teachers():
+        """按老师聚合的签到习惯（L1）。"""
+        service = extension(CAPABILITIES_KEY).study_service
+        return _read(service.teachers, "L1", single=True)
+
+    @bp.get("/api/data/study/status")
+    def study_status():
+        """选课确认状态与后台扫描进度。"""
+        service = extension(CAPABILITIES_KEY).study_service
+        worker = optional_extension(STUDY_WORKER_KEY)
+        status = service.status()
+        status.update(worker.status() if worker is not None else {
+            "running": False, "scanning": False, "scope": None,
+            "last_scope": None, "done": 0, "total": 0, "course": None,
+            "last_run": None,
+        })
+        return ok_response(status)
+
+    @bp.post("/api/data/study/scan")
+    def study_scan():
+        """触发全量扫描所有课程，立即返回。"""
+        worker = optional_extension(STUDY_WORKER_KEY)
+        started = bool(worker is not None and worker.kick_all())
+        return ok_response({"started": started})
+
+    @bp.put("/api/data/study/tracked")
+    def study_tracked():
+        """保存用户勾选的跟踪课程。"""
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise ApiError("invalid_request", "请求体须为 JSON 对象")
+        ids = body.get("course_ids")
+        if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+            raise ApiError("invalid_request", "course_ids 须为字符串数组")
+        service = extension(CAPABILITIES_KEY).study_service
+        try:
+            saved = service.confirm_tracked(ids)
+        except ValueError as exc:
+            raise ApiError("invalid_request", str(exc)) from exc
+        return ok_response({"saved": saved})
 
     @bp.post("/api/data/study/refresh")
     def study_refresh():
-        """触发后台重扫全部课程，立即返回；没有装配快照任务时返回 started=false。"""
+        """触发后台重扫已选课程，立即返回；没有装配任务时返回 started=false。"""
         worker = optional_extension(STUDY_WORKER_KEY)
         started = bool(worker is not None and worker.kick())
         return ok_response({"started": started})
+
+    @bp.post("/api/data/study/<course_id>/refresh")
+    def study_detail_refresh(course_id):
+        """实时刷新单门课并写缓存；失败时保留旧缓存（L1）。"""
+        service = extension(CAPABILITIES_KEY).study_service
+        return _read(lambda: service.refresh_detail(course_id), "L1", single=True)
+
+    @bp.get("/api/data/study/<course_id>")
+    def study_detail(course_id):
+        """单门课的任务点与签到明细（读本机缓存，L1）。"""
+        data = extension(CAPABILITIES_KEY).data
+        return _read(lambda: data.study_detail(course_id), "L1", single=True)
 
     @bp.post("/api/data/refresh")
     def refresh():

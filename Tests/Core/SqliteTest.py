@@ -33,6 +33,10 @@ DESIGN_TABLES = {
     "settings",
     "devices",
     "study_snapshot",
+    "study_tracked",
+    "study_courses",
+    "study_detail_cache",
+    "study_meta",
 }
 
 DESIGN_INDEXES = {
@@ -71,9 +75,9 @@ class FreshDatabaseTest(DbCase):
         result = self.migrate(timestamp="2026-12-07T18:00:00+08:00")
         self.assertEqual(result.from_version, 0)
         self.assertEqual(result.to_version, Schema.SCHEMA_VERSION)
-        self.assertEqual(result.applied, (1, 2, 3))
+        self.assertEqual(result.applied, (1, 2, 3, 4))
         self.assertIsNone(result.backup_path)  # 空库没有可丢的数据，不备份
-        self.assertEqual(self.meta("schema_version"), "3")
+        self.assertEqual(self.meta("schema_version"), "4")
         self.assertEqual(self.meta("created_at"), "2026-12-07T18:00:00+08:00")
 
     def test_all_design_tables_exist(self):

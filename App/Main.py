@@ -145,7 +145,7 @@ def _run_server() -> int:
     toolbox.runtime.load_all()
     toolbox.scheduler.start()
     tools = toolbox.runtime
-    study_worker = StudyWorker(capabilities.data)
+    study_worker = StudyWorker(capabilities.study_service)
     refresh_worker = RefreshWorker(
         data,
         store=capabilities.refresh_store,

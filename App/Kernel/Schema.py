@@ -169,7 +169,45 @@ _V3_STATEMENTS: tuple[str, ...] = (
 
 V3 = Migration(version=3, name="数据集快照", statements=_V3_STATEMENTS)
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3)
+# ── v4：学习统计选课、候选课程与签到明细缓存（设计见 Docs/Design/模块划分.md） ──
+_V4_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE study_tracked (
+      course_id  TEXT PRIMARY KEY,
+      class_id   TEXT NOT NULL,
+      name       TEXT NOT NULL,
+      added_at   TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE study_courses (
+      course_id  TEXT PRIMARY KEY,
+      class_id   TEXT NOT NULL,
+      name       TEXT NOT NULL,
+      teacher    TEXT NOT NULL DEFAULT '',
+      ended      INTEGER NOT NULL DEFAULT 0,
+      scanned_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE study_detail_cache (
+      course_id    TEXT PRIMARY KEY,
+      sign_records TEXT NOT NULL DEFAULT '[]',
+      task_points  TEXT NOT NULL DEFAULT '[]',
+      fetched_at   TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE study_meta (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+    """,
+)
+
+V4 = Migration(version=4, name="学习统计选课与签到缓存", statements=_V4_STATEMENTS)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4)
 
 SCHEMA_VERSION = MIGRATIONS[-1].version
 

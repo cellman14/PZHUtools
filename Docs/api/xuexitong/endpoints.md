@@ -167,17 +167,37 @@
 - **GET** `https://mobilelearn.chaoxing.com/v2/apis/signStat/getActiveList`
 - 参数：`classId`、`courseId`、`puid`（Cookie 的 `_uid`/`UID`）、`pageSize=9999`
 - 请求头：Referer `https://mobilelearn.chaoxing.com/page/sign/signStatisticsDetail`
-- 返回：JSON `result=1` 时 `data.list[]`：
-  | 字段 | 含义 |
-  |---|---|
-  | `activeid` | 活动 ID |
-  | `name` | 活动名称（可能为空） |
-  | `creatorName` | 发起教师 |
-  | `starttime` | 开始时间，带毫秒 |
-  | `userStatus` | 0/5 缺勤、1 已签、2 代签、4 请假、7 病假、8 事假 |
-  | `other_id` / `activeType` | 2 二维码签到、3 手势签到、4 位置签到，其他为普通签到 |
+- 返回：JSON `result=1` 时 `data.list[]`。实测响应字段仅下列 13 个（52 门课 469 条记录，
+  2026-12-17）：
+  | 字段 | 含义 | 出现条件 |
+  |---|---|---|
+  | `activeid` | 活动 ID | 总是 |
+  | `attendid` | 我的签到记录 ID | 有签到记录时 |
+  | `name` | 活动名称（可能为空） | 总是 |
+  | `creatorName` | 发起教师 | 总是 |
+  | `createUid` / `createxxuid` | 发起者标识（字符串，实名信息） | 总是 |
+  | `starttime` | 签到开始时间，带毫秒（部分记录无毫秒） | 总是 |
+  | `submittime` | 我的提交时间 | 有签到记录时 |
+  | `updatetime` | 记录更新时间戳，毫秒 | 有签到记录时 |
+  | `status` | 活动状态，实测恒为 `2`（已结束） | 总是 |
+  | `userStatus` | 0/5 缺勤、1 已签、2 代签、4 请假、7 病假、8 事假 | 有签到记录时 |
+  | `other_id` | 签到类型码，见下表 | 总是 |
+  | `activeType` | 活动类型，实测恒为 `2` | 总是 |
+- 签到类型 `other_id` 实测分布（同上样本）：
+  | 码 | 含义 | 条数 |
+  |---|---|---|
+  | 0 | 普通签到 | 32 |
+  | 2 | 二维码签到 | 401 |
+  | 3 | 手势签到 | 7 |
+  | 4 | 位置签到 | 21 |
+  | 5 | 签到码签到 | 8 |
+  未知码仍按「签到」处理，不猜测。
 - `result=0` + `errorMsg="无此用户数据"`：课程没有签到活动，按空明细处理，不算失败。
 - 其他 `result != 1`：`SessionError`。
+- 实测结论：响应**不含**「人脸验证」「滑块验证」「签到窗口结束时间」字段，签到类型码也
+  没有人脸 / 滑块。这三个字段并非「尚未确认」而是**上游不返回**，不得臆造。时间类字段只有
+  `starttime`（开始）、`submittime`（提交）、`updatetime`（更新戳），没有签到窗口结束时间。
+  要支持人脸 / 滑块 / 结束时间需另找上游接口，属于改设计范围。
 
 ## 15. 任务点明细（分页）
 
