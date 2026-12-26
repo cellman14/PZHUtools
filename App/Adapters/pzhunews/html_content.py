@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import unquote, urljoin, urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 FILE_EXTENSIONS = frozenset({
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
@@ -78,6 +78,24 @@ def normalize_text(text: str) -> str:
             if blank <= 1:
                 lines.append("")
     return "\n".join(lines).strip()
+
+
+# 正文换行只认块级标签与 <br>：内联 span 里的数字/词不应被拆成单独一行。
+_BLOCK_TAGS = frozenset({
+    "p", "div", "br", "li", "ul", "ol", "tr", "td", "th", "table",
+    "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "article",
+})
+
+
+def text_of_node(node) -> str:
+    """把正文容器转成保留段落结构的纯文本。"""
+    parts: list[str] = []
+    for child in node.descendants:
+        if isinstance(child, NavigableString):
+            parts.append(str(child))
+        elif isinstance(child, Tag) and child.name in _BLOCK_TAGS:
+            parts.append("\n")
+    return normalize_text("".join(parts))
 
 
 def extension_of(url: str) -> str:
@@ -281,7 +299,7 @@ def extract_content_from_soup(soup: BeautifulSoup, base_url: str) -> dict:
     if content is not None:
         for tag in content.find_all(["script", "style", "noscript", "iframe"]):
             tag.decompose()
-        text = _strip_pdf_fallback(normalize_text(content.get_text("\n")))
+        text = _strip_pdf_fallback(text_of_node(content))
         if _is_pdf_placeholder(text, pdf_url):
             text = ""
 

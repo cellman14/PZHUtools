@@ -10,8 +10,25 @@ import json
 import sqlite3
 from pathlib import Path
 
+from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import STATUS_RANK
 from Kernel import Paths, Sqlite
 from Kernel.Clock import now_iso
+
+
+def _status_rank(status: object) -> int:
+    return int(STATUS_RANK.get(str(status or ""), 0))
+
+
+def _json_list(value: object) -> str:
+    """附件/图片列统一存 JSON 数组文本。"""
+    if isinstance(value, str):
+        return value if value.strip() else "[]"
+    if not isinstance(value, (list, tuple)):
+        return "[]"
+    try:
+        return json.dumps(list(value), ensure_ascii=False)
+    except TypeError:
+        return "[]"
 
 
 class RefreshStore:
@@ -88,45 +105,103 @@ class RefreshStore:
             conn.close()
         return {str(row[0]) for row in rows}
 
+    def news_pending_details(self, channel: str) -> set[str]:
+        """某频道需要补抓详情的 ``native_id``。
+
+        包括从未抓过详情的列表条目（``list``）、详情失败待重试的 ``partial``，
+        以及旧数据里只有状态没有正文的条目；已确认 ``empty`` 或已抓到
+        正文/附件/PDF 的条目不再重试。
+        """
+        conn = Sqlite.connect(self._path)
+        try:
+            rows = conn.execute(
+                "SELECT native_id, status, content_text, pdf_url, attachments"
+                " FROM news WHERE channel = ?",
+                (str(channel),),
+            ).fetchall()
+        except sqlite3.Error:
+            return set()
+        finally:
+            conn.close()
+        pending: set[str] = set()
+        for row in rows:
+            native_id = str(row["native_id"] or "").strip()
+            if not native_id:
+                continue
+            status = str(row["status"] or "").strip()
+            if status in ("", "list", "list_only", "partial"):
+                pending.add(native_id)
+            elif status == "ok" and not str(row["content_text"] or "").strip():
+                pending.add(native_id)
+            elif status == "pdf_only" and not str(row["pdf_url"] or "").strip():
+                pending.add(native_id)
+            elif status == "attachment_only" and str(row["attachments"] or "").strip() in ("", "[]"):
+                pending.add(native_id)
+        return pending
+
     def upsert_news(self, rows: list[dict], *, fetched_at: str | None = None) -> int:
-        """写入公告列表字段；同一 ``native_id`` 覆盖更新，返回写入条数。"""
+        """写入公告列表与详情字段；同一 ``native_id`` 覆盖更新，返回实际写入条数。
+
+        完整度低的行不会覆盖已有更完整的正文（例如 ``partial`` 不回退
+        ``ok`` 的正文），避免一次详情抓取失败抹掉旧内容。
+        """
         if not rows:
             return 0
         stamp = fetched_at or now_iso()
         conn = Sqlite.connect(self._path)
+        written = 0
         try:
             with Sqlite.transaction(conn):
+                existing = {
+                    str(row["id"]): str(row["status"] or "")
+                    for row in conn.execute("SELECT id, status FROM news").fetchall()
+                }
                 for row in rows:
                     channel = str(row.get("channel") or "")
                     native_id = str(row.get("native_id") or "")
                     if not channel or not native_id:
                         continue
+                    row_id = f"{channel}:{native_id}"
+                    status = str(row.get("status") or "list")
+                    if row_id in existing and _status_rank(status) < _status_rank(existing[row_id]):
+                        continue
                     conn.execute(
                         "INSERT INTO news"
                         " (id, channel, native_id, title, url, published_at,"
-                        " department, status, summary, fetched_at)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                        " department, status, summary, content_text, attachments,"
+                        " images, pdf_url, fetched_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                         " ON CONFLICT(id) DO UPDATE SET"
                         " title=excluded.title, url=excluded.url,"
                         " published_at=excluded.published_at,"
                         " department=excluded.department, status=excluded.status,"
-                        " summary=excluded.summary, fetched_at=excluded.fetched_at",
+                        " summary=excluded.summary,"
+                        " content_text=excluded.content_text,"
+                        " attachments=excluded.attachments,"
+                        " images=excluded.images, pdf_url=excluded.pdf_url,"
+                        " fetched_at=excluded.fetched_at",
                         (
-                            f"{channel}:{native_id}",
+                            row_id,
                             channel,
                             native_id,
                             str(row.get("title") or ""),
                             str(row.get("url") or ""),
                             str(row.get("published_at") or ""),
                             str(row.get("department") or ""),
-                            str(row.get("status") or "list"),
+                            status,
                             str(row.get("summary") or ""),
+                            str(row.get("content_text") or ""),
+                            _json_list(row.get("attachments")),
+                            _json_list(row.get("images")),
+                            str(row.get("pdf_url") or ""),
                             stamp,
                         ),
                     )
+                    existing[row_id] = status
+                    written += 1
         finally:
             conn.close()
-        return len(rows)
+        return written
 
 
 __all__ = ["RefreshStore"]

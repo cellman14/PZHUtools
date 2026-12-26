@@ -220,11 +220,11 @@ class RefreshWorker:
                     if name in self._pending
                     or now_mono >= self._next_auto.get(name, 0.0)
                 ]
-                for name in run:
-                    self._pending.discard(name)
             for name in run:
                 if self._stop.is_set():
                     return
+                with self._lock:
+                    self._pending.discard(name)
                 self._run_one(name)
             self._stop.wait(self._tick)
 

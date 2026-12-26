@@ -23,6 +23,7 @@ from Adapters.dormitory.Src.Boot.DormitoryBoot import (  # noqa: E402
 from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (  # noqa: E402
     CHANNEL_SPECS as PZHU_SPECS,
     PzhuFetchError,
+    PzhuParseError,
 )
 from Capabilities.Data.Archive import Archive  # noqa: E402
 from Capabilities.Data.NewsRefresh import CHANNEL_SPECS, NewsRefresh  # noqa: E402
@@ -66,6 +67,33 @@ class FakeFeed:
         return page_rows, total
 
 
+class FakeDetail:
+    """按 native_id 给出详情；值是异常实例时该条详情失败。"""
+
+    def __init__(self, results: dict[str, object] | None = None) -> None:
+        self._results = results or {}
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, client, key, row):
+        native_id = str(row.get("native_id") or "")
+        self.calls.append((key, native_id))
+        result = self._results.get(native_id)
+        if isinstance(result, Exception):
+            raise result
+        detail = dict(result) if isinstance(result, dict) else {}
+        return {
+            "title": detail.get("title", row.get("title")),
+            "published_at": detail.get("published_at", row.get("published_at")),
+            "source": detail.get("source", ""),
+            "author": detail.get("author", ""),
+            "content_text": detail.get("content_text", f"正文 {native_id}"),
+            "attachments": detail.get("attachments", []),
+            "images": detail.get("images", []),
+            "pdf_url": detail.get("pdf_url", ""),
+            "status": detail.get("status", "ok"),
+        }
+
+
 class NewsRefreshTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -82,6 +110,7 @@ class NewsRefreshTest(unittest.TestCase):
         max_pages: int = 2,
         channels: tuple[dict[str, str], ...] = PZHU_SPECS,
         dorm_feed: FakeFeed | None = None,
+        detail: FakeDetail | None = None,
     ) -> dict:
         with mock.patch(
             "Capabilities.Data.NewsRefresh.fetch_list_page", new=feed
@@ -90,6 +119,9 @@ class NewsRefreshTest(unittest.TestCase):
             new=dorm_feed if dorm_feed is not None else FakeFeed(
                 {key: [[]] for key in DORM_KEYS}
             ),
+        ), mock.patch(
+            "Capabilities.Data.NewsRefresh.fetch_detail",
+            new=detail if detail is not None else FakeDetail(),
         ):
             return NewsRefresh(
                 self.store,
@@ -100,7 +132,7 @@ class NewsRefreshTest(unittest.TestCase):
             ).run()
 
     def test_incremental_crawl_stops_on_a_known_page(self):
-        self.store.upsert_news([row("n1", channel="board")])
+        self.store.upsert_news([row("n1", channel="board", status="ok", content_text="旧正文")])
         feed = FakeFeed(
             {
                 "board": [[row("n2"), row("n1")], [row("n1")]],
@@ -203,6 +235,111 @@ class NewsRefreshTest(unittest.TestCase):
         self.assertEqual(stored["department"], "后勤处")
         self.assertEqual(stored["url"], "https://example.test/b1")
 
+    # ── 详情补抓 ──────────────────────────────────────────────────
+    def test_pzhunews_detail_fields_are_stored(self):
+        attachments = [
+            {"name": "通知.pdf", "url": "https://example.test/n.pdf", "ext": "pdf"}
+        ]
+        detail = FakeDetail({
+            "b1": {
+                "title": "紧急停水通知",
+                "published_at": "2026-12-22",
+                "content_text": "因管网检修，全校停水。",
+                "attachments": attachments,
+                "images": ["https://example.test/a.png"],
+                "pdf_url": "https://example.test/original.pdf",
+                "status": "ok",
+            }
+        })
+        feed = FakeFeed({
+            "board": [[row("b1", title="列表标题")]],
+            "pdyw": [[]],
+            "tzgg": [[]],
+        })
+
+        self._run(feed, detail=detail)
+
+        self.assertEqual(detail.calls, [("board", "b1")])
+        stored = self.archive.news("board")[0]
+        self.assertEqual(stored["title"], "紧急停水通知")
+        self.assertEqual(stored["published_at"], "2026-12-22")
+        self.assertEqual(stored["content_text"], "因管网检修，全校停水。")
+        self.assertEqual(stored["attachments"], attachments)
+        self.assertEqual(stored["images"], ["https://example.test/a.png"])
+        self.assertEqual(stored["pdf_url"], "https://example.test/original.pdf")
+        self.assertEqual(stored["status"], "ok")
+
+    def test_detail_failure_stores_partial_then_retries(self):
+        feed = FakeFeed({
+            "board": [[row("b1")]],
+            "pdyw": [[]],
+            "tzgg": [[]],
+        })
+
+        self._run(feed, detail=FakeDetail({"b1": PzhuParseError("详情挂了")}))
+
+        stored = self.archive.news("board")[0]
+        self.assertEqual(stored["status"], "partial")
+        self.assertEqual(stored["content_text"], "")
+        self.assertEqual(stored["title"], "公告 b1")
+
+        retry = FakeDetail({
+            "b1": {"content_text": "补抓的正文", "status": "ok"}
+        })
+        self._run(feed, detail=retry)
+
+        self.assertEqual(retry.calls, [("board", "b1")])
+        stored = self.archive.news("board")[0]
+        self.assertEqual(stored["status"], "ok")
+        self.assertEqual(stored["content_text"], "补抓的正文")
+
+    def test_existing_ok_entry_without_body_is_backfilled(self):
+        self.store.upsert_news([row("b1", channel="board", status="ok")])
+        feed = FakeFeed({
+            "board": [[row("b1")]],
+            "pdyw": [[]],
+            "tzgg": [[]],
+        })
+        detail = FakeDetail({"b1": {"content_text": "旧档补抓正文"}})
+
+        self._run(feed, detail=detail)
+
+        self.assertEqual(detail.calls, [("board", "b1")])
+        self.assertEqual(
+            self.archive.news("board")[0]["content_text"], "旧档补抓正文"
+        )
+
+    def test_partial_does_not_overwrite_existing_content(self):
+        self.store.upsert_news([
+            row("b1", channel="board", status="ok", content_text="已有正文")
+        ])
+
+        written = self.store.upsert_news([
+            row("b1", channel="board", status="partial", content_text="")
+        ])
+
+        self.assertEqual(written, 0)
+        stored = self.archive.news("board")[0]
+        self.assertEqual(stored["status"], "ok")
+        self.assertEqual(stored["content_text"], "已有正文")
+
+    def test_failed_detail_retry_preserves_existing_partial_row(self):
+        self.store.upsert_news([
+            row("b1", channel="board", status="partial", department="后勤处")
+        ])
+        feed = FakeFeed({
+            "board": [[row("b1", title="列表里的新标题")]],
+            "pdyw": [[]],
+            "tzgg": [[]],
+        })
+
+        self._run(feed, detail=FakeDetail({"b1": PzhuFetchError("又挂了")}))
+
+        stored = self.archive.news("board")[0]
+        self.assertEqual(stored["title"], "公告 b1")
+        self.assertEqual(stored["department"], "后勤处")
+        self.assertEqual(stored["status"], "partial")
+
     # ── 学生社区 ──────────────────────────────────────────────────
     def test_channel_keys_are_unique_across_sources(self):
         keys = [str(spec["key"]) for spec in CHANNEL_SPECS]
@@ -239,6 +376,23 @@ class NewsRefreshTest(unittest.TestCase):
         self.assertEqual(result["added"], 1)
         self.assertEqual(self.store.news_ids("dorm-notice"), {"d1"})
         self.assertEqual(self.archive.news("dorm-notice")[0]["title"], "社区通知")
+
+    def test_dormitory_rows_do_not_fetch_details(self):
+        dorm = FakeFeed(
+            {key: [[]] for key in DORM_KEYS}
+            | {"dorm-notice": [[row("d1", title="社区通知")]]}
+        )
+        detail = FakeDetail()
+
+        self._run(
+            FakeFeed({key: [[]] for key in PZHU_KEYS}),
+            channels=CHANNEL_SPECS,
+            dorm_feed=dorm,
+            detail=detail,
+        )
+
+        self.assertEqual(detail.calls, [])
+        self.assertEqual(self.archive.news("dorm-notice")[0]["status"], "list")
 
     def test_dormitory_failure_does_not_fail_a_healthy_pzhunews_source(self):
         dorm = FakeFeed(

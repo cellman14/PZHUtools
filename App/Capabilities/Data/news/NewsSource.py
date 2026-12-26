@@ -56,6 +56,16 @@ class NewsSource:
                 published_at=_opt_str(row.get("published_at")),
                 department=_opt_str(row.get("department")),
                 summary=str(row.get("summary") or ""),
+                content_text=str(row.get("content_text") or ""),
+                attachments=[
+                    dict(item)
+                    for item in (row.get("attachments") or [])
+                    if isinstance(item, dict)
+                ],
+                images=[
+                    str(item) for item in (row.get("images") or []) if item
+                ],
+                pdf_url=str(row.get("pdf_url") or ""),
             )
             for row in self._archive.news(channel=channel, limit=limit)
         ]

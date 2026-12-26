@@ -207,7 +207,17 @@ _V4_STATEMENTS: tuple[str, ...] = (
 
 V4 = Migration(version=4, name="学习统计选课与签到缓存", statements=_V4_STATEMENTS)
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4)
+# ── v5：公告详情字段（设计见 Docs/Design/模块划分.md） ────────────────
+_V5_STATEMENTS: tuple[str, ...] = (
+    "ALTER TABLE news ADD COLUMN content_text TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE news ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE news ADD COLUMN images TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE news ADD COLUMN pdf_url TEXT NOT NULL DEFAULT ''",
+)
+
+V5 = Migration(version=5, name="公告详情字段", statements=_V5_STATEMENTS)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5)
 
 SCHEMA_VERSION = MIGRATIONS[-1].version
 

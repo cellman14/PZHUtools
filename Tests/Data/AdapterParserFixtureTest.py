@@ -161,6 +161,23 @@ class BoardParserFixtureTest(unittest.TestCase):
             ],
         )
 
+    def test_detail_keeps_inline_text_together(self):
+        html = """
+        <div id="vsb_content">
+          <p>共<span>262</span>人参加，详见<span>附件</span>。</p>
+          <p>第二段正文</p>
+        </div>
+        """
+
+        detail = fetch_detail(
+            StaticClient(html),
+            "board",
+            {"url": "https://example.test/x", "list_url": "https://example.test/list"},
+        )
+
+        self.assertIn("共262人参加，详见附件。", detail["content_text"])
+        self.assertIn("第二段正文", detail["content_text"])
+
 
 class NewsParserFixtureTest(unittest.TestCase):
     def test_list_keeps_identity_summary_and_label(self):

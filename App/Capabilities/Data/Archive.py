@@ -22,7 +22,20 @@ from Kernel.Log import get_logger
 
 _log = get_logger("capabilities.data.archive")
 
-_NEWS_COLUMNS = "id, channel, title, url, published_at, department, summary"
+_NEWS_COLUMNS = (
+    "id, channel, title, url, published_at, department, summary, status,"
+    " content_text, attachments, images, pdf_url"
+)
+
+
+def _parse_list(raw: object) -> list:
+    if isinstance(raw, list):
+        return raw
+    try:
+        value = json.loads(str(raw or "[]"))
+    except ValueError:
+        return []
+    return value if isinstance(value, list) else []
 
 
 class Archive:
@@ -45,7 +58,18 @@ class Archive:
             "WHERE (:channel IS NULL OR channel = :channel) "
             "ORDER BY COALESCE(published_at, '') DESC, id DESC LIMIT :limit"
         )
-        return self._rows(sql, {"channel": channel, "limit": limit})
+        rows = self._rows(sql, {"channel": channel, "limit": limit})
+        for row in rows:
+            row["content_text"] = str(row.get("content_text") or "")
+            row["attachments"] = [
+                item for item in _parse_list(row.get("attachments"))
+                if isinstance(item, dict)
+            ]
+            row["images"] = [
+                str(item) for item in _parse_list(row.get("images")) if item
+            ]
+            row["pdf_url"] = str(row.get("pdf_url") or "")
+        return rows
 
     def schedule(self) -> dict | None:
         """最近一次课表缓存。

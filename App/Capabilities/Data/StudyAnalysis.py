@@ -55,50 +55,155 @@ def _started(text: str) -> datetime | None:
     return None
 
 
-def _common_words(left: str, right: str) -> bool:
-    """归一化名称是否算同一门课：相等，或一方包含另一方且不短于 3 字。"""
-    if not left or not right:
+_BRACKET_RE = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+_TERM_PATTERNS = (
+    re.compile(r"20\d{2}\s*[-–—~至]\s*20\d{2}(?:\s*[-–—]\s*[12])?"),
+    re.compile(r"20\d{2}\s*(?:学年)?\s*(?:第?[一二三四12]\s*学期|[-–—]?[12]\s*学期)"),
+    re.compile(r"(?:学年)?\s*(?:第?[一二三四12]\s*学期|[-–—]?[12]\s*学期)"),
+    re.compile(r"20\d{2}\s*年?\s*[春夏秋冬]\s*期?"),
+    re.compile(r"20\d{2}\s*级?"),
+    re.compile(r"(?<![0-9])2\d\s*[上下](?![0-9])"),
+)
+_NON_WORD = re.compile(r"[\W_]+")
+_FILLER = re.compile(r"[与和及之的]")
+_SYNONYMS = (
+    ("课程实验", "实验"),
+    ("课程设计", "设计"),
+    ("课程", ""),
+    ("实训", "应用"),
+    ("实践", "应用"),
+)
+_TEACHER_SPLIT = re.compile(r"[,，、/;；\s]+")
+_TEACHER_TITLE = re.compile(
+    r"(?:\([^()]*\)|副教授|讲师|教授|助教|研究员|副研究员|博士|硕士)+$"
+)
+
+
+def _match_key(name: str) -> str:
+    """课程名匹配用的更强归一：去括号、学期年份、虚词与常见同义后缀。"""
+    text = normalize_course(name)
+    previous = None
+    while text != previous:
+        previous = text
+        text = _BRACKET_RE.sub("", text)
+    for pattern in _TERM_PATTERNS:
+        text = pattern.sub("", text)
+    text = _NON_WORD.sub("", text)
+    text = _FILLER.sub("", text)
+    for old, new in _SYNONYMS:
+        text = text.replace(old, new)
+    return text
+
+
+def _bigrams(text: str) -> set[str]:
+    return {text[index:index + 2] for index in range(len(text) - 1)}
+
+
+def similar_names(left: str, right: str) -> bool:
+    """课程名是否可能指同一门课。
+
+    先做匹配归一（去括号、学期年份、虚词与常见同义后缀），再接受相等、
+    包含关系，或二元字组 Dice 相似度不低于 0.5；数字不同的课程不合并。
+    """
+    a, b = _match_key(left), _match_key(right)
+    if not a or not b:
         return False
-    if left == right:
+    if a == b:
         return True
-    shorter, longer = sorted((left, right), key=len)
-    return len(shorter) >= 3 and shorter in longer
+    shorter, longer = sorted((a, b), key=len)
+    if len(shorter) >= 3 and shorter in longer:
+        return True
+    if min(len(a), len(b)) < 2:
+        return False
+    digits_a = set(re.findall(r"\d", a))
+    digits_b = set(re.findall(r"\d", b))
+    if digits_a and digits_b and digits_a != digits_b:
+        return False
+    grams_a, grams_b = _bigrams(a), _bigrams(b)
+    total = len(grams_a) + len(grams_b)
+    if total == 0:
+        return False
+    return 2 * len(grams_a & grams_b) / total >= 0.5
 
 
-def timing_of(started_at: str, course: str, events: Iterable[dict]) -> tuple[str, int | None]:
+def _teacher_names(value: str) -> set[str]:
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    names: set[str] = set()
+    for part in _TEACHER_SPLIT.split(text):
+        name = part.strip()
+        previous = None
+        while name != previous:
+            previous = name
+            name = _TEACHER_TITLE.sub("", name).strip()
+        if name:
+            names.add(name)
+    return names
+
+
+def teacher_match(left: str, right: str) -> bool:
+    """教师名是否匹配：支持多人列表与职称后缀，任一姓名相等或包含（至少 2 字）。"""
+    for a in _teacher_names(left):
+        for b in _teacher_names(right):
+            if a == b:
+                return True
+            shorter, longer = sorted((a, b), key=len)
+            if len(shorter) >= 2 and shorter in longer:
+                return True
+    return False
+
+
+def _span(text: str) -> tuple[int, int] | None:
+    """``HH:MM-HH:MM`` → （开始分钟，结束分钟）；格式不对返回 ``None``。"""
+    span = str(text or "")
+    if "-" not in span:
+        return None
+    left_text, right_text = span.split("-", 1)
+    class_start, class_end = _clock(left_text), _clock(right_text)
+    if class_start is None or class_end is None or class_end <= class_start:
+        return None
+    return class_start, class_end
+
+
+def timing_of(
+    started_at: str,
+    course: str,
+    events: Iterable[dict],
+    *,
+    teacher: str = "",
+) -> tuple[str, int | None]:
     """判断一次签到相对课表的时机。
 
-    返回 ``(phase, minutes)``：``phase`` 为课前/课中/课后/未匹配课表，
-    ``minutes`` 是提前、已进行或延后的分钟数；匹配不到课表时为 ``None``。
+    先按同日期 + 课程名或教师名匹配；都匹配不上时，回退到同日期时间最接近
+    的课表事件（前后 4 小时内）。返回 ``(phase, minutes)``：``phase`` 为
+    课前/课中/课后/未匹配课表，``minutes`` 是提前、已进行或延后的分钟数。
     """
     start = _started(started_at)
     if start is None:
         return "未匹配课表", None
     day = start.date().isoformat()
-    name = normalize_course(course)
     start_minute = start.hour * 60 + start.minute
-    best: tuple[int, int, int] | None = None
+    best: tuple[int, int, int, int] | None = None
     for event in events:
         if str(event.get("date") or "") != day:
             continue
-        if not _common_words(name, normalize_course(str(event.get("course") or ""))):
+        span = _span(str(event.get("time") or ""))
+        if span is None:
             continue
-        span = str(event.get("time") or "")
-        if "-" not in span:
-            continue
-        left_text, right_text = span.split("-", 1)
-        class_start, class_end = _clock(left_text), _clock(right_text)
-        if class_start is None or class_end is None or class_end <= class_start:
-            continue
+        class_start, class_end = span
         distance = 0 if class_start <= start_minute <= class_end else min(
             abs(start_minute - class_start), abs(start_minute - class_end)
         )
-        candidate = (distance, class_start, class_end)
+        name_ok = similar_names(course, str(event.get("course") or ""))
+        teacher_ok = teacher_match(teacher, str(event.get("teacher") or ""))
+        strong = 0 if (name_ok or teacher_ok) else 1
+        candidate = (strong, distance, class_start, class_end)
         if best is None or candidate < best:
             best = candidate
     if best is None:
         return "未匹配课表", None
-    _, class_start, class_end = best
+    strong, distance, class_start, class_end = best
+    if strong == 1 and distance > 240:
+        return "未匹配课表", None
     if start_minute < class_start:
         return "课前", class_start - start_minute
     if start_minute <= class_end:
@@ -106,35 +211,39 @@ def timing_of(started_at: str, course: str, events: Iterable[dict]) -> tuple[str
     return "课后", start_minute - class_end
 
 
-def enrich_signs(records: list[dict], course: str, events: Iterable[dict]) -> list[dict]:
+def enrich_signs(
+    records: list[dict],
+    course: str,
+    events: Iterable[dict],
+    *,
+    teacher: str = "",
+) -> list[dict]:
     """给签到记录补上 ``timing_phase`` 与 ``timing_minutes``，不改入参。"""
     rows = list(events)
     out: list[dict] = []
     for record in records:
-        phase, minutes = timing_of(str(record.get("started_at") or ""), course, rows)
+        phase, minutes = timing_of(
+            str(record.get("started_at") or ""), course, rows, teacher=teacher
+        )
         out.append({**record, "timing_phase": phase, "timing_minutes": minutes})
     return out
 
 
 def classify_candidate(summary: dict | None, ended: bool) -> str:
-    """按摘要把候选课程归为 active / completed / ended / unknown。"""
+    """按摘要把候选课程归为 active / completed / ended / unknown。
+
+    只有存在任务点且全部完成才算 ``completed``；没有任务点的课程不推断为
+    已完成，避免把调查问卷、竞赛等活动课误判成已完成。
+    """
     if ended:
         return "ended"
     if not isinstance(summary, dict) or not summary:
         return "unknown"
     task_total = int(summary.get("task_total") or 0)
     task_done = int(summary.get("task_done") or 0)
-    if task_total > 0:
-        return "completed" if task_done >= task_total else "active"
-    sign_total = int(summary.get("sign_total") or 0)
-    sign_attended = int(summary.get("sign_attended") or 0)
-    work_total = int(summary.get("work_total") or 0)
-    work_done = int(summary.get("work_done") or 0)
-    if sign_total + work_total == 0:
-        return "active"
-    signs_ok = sign_total == 0 or sign_attended >= sign_total
-    works_ok = work_total == 0 or work_done >= work_total
-    return "completed" if signs_ok and works_ok else "active"
+    if task_total > 0 and task_done >= task_total:
+        return "completed"
+    return "active"
 
 
 def _mode(values: list[int]) -> int | None:
@@ -255,6 +364,8 @@ __all__ = [
     "classify_candidate",
     "enrich_signs",
     "normalize_course",
+    "similar_names",
     "teacher_habits",
+    "teacher_match",
     "timing_of",
 ]

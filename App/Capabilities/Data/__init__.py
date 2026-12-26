@@ -17,7 +17,7 @@ class DataSources:
         self._vault = vault if vault is not None else Vault()
         self.xuexitong = XuexitongSource(self._vault)
         self.academic = AcademicSource(self._vault, accounts=accounts)
-        self.wecom = WecomSource(self._vault)
+        self.wecom = WecomSource(self._vault, accounts=accounts)
 
     def statuses(self) -> list[dict]:
         return [

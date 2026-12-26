@@ -315,6 +315,35 @@ class DataCapabilityTest(unittest.TestCase):
         self.assertEqual(len(data.news(limit=1)), 1)
         self.assertEqual(data.news(limit=0), [])
 
+    def test_news_exposes_detail_fields(self):
+        self.store.upsert_news([
+            {
+                "channel": "board",
+                "native_id": "d1",
+                "title": "紧急停水通知",
+                "url": "https://example.test/d1",
+                "published_at": "2026-12-22",
+                "content_text": "因管网检修，全校停水。\n请提前储水。",
+                "attachments": [
+                    {"name": "通知.pdf", "url": "https://example.test/d1.pdf", "ext": "pdf"}
+                ],
+                "images": ["https://example.test/d1.png"],
+                "pdf_url": "https://example.test/d1.pdf",
+                "status": "ok",
+            }
+        ])
+
+        row = self._data().news(channel="board")[0]
+
+        self.assertEqual(row.content_text, "因管网检修，全校停水。\n请提前储水。")
+        self.assertEqual(
+            row.attachments,
+            [{"name": "通知.pdf", "url": "https://example.test/d1.pdf", "ext": "pdf"}],
+        )
+        self.assertEqual(row.images, ["https://example.test/d1.png"])
+        self.assertEqual(row.pdf_url, "https://example.test/d1.pdf")
+        self.assertEqual(row.level, "L0")
+
     def test_news_accepts_dormitory_channel(self):
         self.store.upsert_news(
             [

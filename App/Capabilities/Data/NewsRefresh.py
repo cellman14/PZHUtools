@@ -1,8 +1,9 @@
-"""公告的增量抓取：pzhunews 与 dormitory 两个来源写进 ``news`` 表。
+"""公告的增量抓取与详情补抓：pzhunews 与 dormitory 两个来源写进 ``news`` 表。
 
 每 2 小时由 ``RefreshWorker`` 触发。每个频道最多翻 2 页；遇到整页都是已知
-``native_id`` 就停止。只保留列表字段（标题、链接、发布时间、部门、摘要），
-不抓详情正文——公告是 L0 数据，工具需要正文时自行打开链接。
+``native_id`` 就停止。pzhunews 频道逐条请求详情页，存正文、附件、图片与 PDF
+链接；详情失败标为 ``partial`` 并在下一轮重试，已有正文不会被失败结果覆盖。
+学生社区列表自带摘要，不逐条抓详情。
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (
     HttpClient,
     PzhuFetchError,
     PzhuParseError,
+    fetch_detail,
     fetch_list_page,
 )
 from Capabilities.Data.RefreshStore import RefreshStore
@@ -81,7 +83,8 @@ class NewsRefresh:
         return {"added": added, "channels": channels}
 
     def _crawl(self, key: str, stamp: str) -> dict:
-        if key in _DORM_KEYS:
+        is_dorm = key in _DORM_KEYS
+        if is_dorm:
             fetcher = fetch_dorm_list_page
             client = self._dorm_client
         else:
@@ -89,6 +92,7 @@ class NewsRefresh:
             client = self._client
 
         known = self._store.news_ids(key)
+        pending = set() if is_dorm else self._store.news_pending_details(key)
         seen: set[str] = set()
         rows: list[dict] = []
         pages = 0
@@ -99,25 +103,63 @@ class NewsRefresh:
             page_rows, total_pages = fetcher(client, key, page, total_pages)
             pages += 1
             fresh = 0
+            retried = 0
             for row in page_rows:
                 native_id = str(row.get("native_id") or "").strip()
-                if not native_id or native_id in known or native_id in seen:
+                if not native_id or native_id in seen:
+                    continue
+                is_new = native_id not in known
+                if not is_new and native_id not in pending:
                     continue
                 seen.add(native_id)
-                fresh += 1
-                rows.append(
-                    {
-                        "channel": key,
-                        "native_id": native_id,
-                        "title": str(row.get("title") or ""),
-                        "url": str(row.get("url") or ""),
-                        "published_at": str(row.get("published_at") or ""),
-                        "department": str(row.get("department") or ""),
-                        "summary": str(row.get("summary") or ""),
-                        "status": "list",
-                    }
-                )
-            if fresh == 0 and (known or page > 1):
+                if is_new:
+                    fresh += 1
+                else:
+                    retried += 1
+                record = {
+                    "channel": key,
+                    "native_id": native_id,
+                    "title": str(row.get("title") or ""),
+                    "url": str(row.get("url") or ""),
+                    "published_at": str(row.get("published_at") or ""),
+                    "department": str(row.get("department") or ""),
+                    "summary": str(row.get("summary") or ""),
+                    "status": "list",
+                    "content_text": "",
+                    "attachments": [],
+                    "images": [],
+                    "pdf_url": "",
+                }
+                if is_dorm:
+                    rows.append(record)
+                    continue
+                try:
+                    detail = fetch_detail(client, key, row)
+                except (PzhuFetchError, PzhuParseError) as exc:
+                    _log.warning(
+                        "news_detail_failed",
+                        channel=key,
+                        native_id=native_id,
+                        error=str(exc),
+                    )
+                    # 新条目保留列表字段待重试；已有条目原样保留，避免失败回退正文。
+                    if is_new:
+                        record["status"] = "partial"
+                        rows.append(record)
+                    continue
+                record.update({
+                    "title": str(detail.get("title") or record["title"]),
+                    "published_at": str(
+                        detail.get("published_at") or record["published_at"]
+                    ),
+                    "content_text": str(detail.get("content_text") or ""),
+                    "attachments": detail.get("attachments") or [],
+                    "images": detail.get("images") or [],
+                    "pdf_url": str(detail.get("pdf_url") or ""),
+                    "status": str(detail.get("status") or "ok"),
+                })
+                rows.append(record)
+            if fresh == 0 and retried == 0 and (known or page > 1):
                 break
         written = self._store.upsert_news(rows, fetched_at=stamp)
         return {"added": written, "pages": pages}

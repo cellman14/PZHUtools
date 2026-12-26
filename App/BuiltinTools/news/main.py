@@ -6,6 +6,13 @@ ALL_CHANNELS = "全部"
 _state: dict = {"channel": None}
 
 
+def _snippet(item) -> str | None:
+    text = " ".join(str(item.summary or item.content_text or "").split())
+    if not text:
+        return None
+    return text[:120] + ("…" if len(text) > 120 else "")
+
+
 def _select_channel(ctx, data: dict) -> dict:
     value = str(data.get("channel") or ALL_CHANNELS)
     _state["channel"] = None if value == ALL_CHANNELS else value
@@ -50,7 +57,7 @@ def _render(ctx) -> dict:
                 "subtitle": " · ".join(
                     part for part in (item.department, item.published_at) if part
                 ) or item.channel,
-                "meta": item.summary or None,
+                "meta": _snippet(item),
                 "url": item.url,
                 "level": "L0",
             }

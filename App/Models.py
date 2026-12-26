@@ -69,7 +69,7 @@ class Message:
 
 @dataclass(frozen=True)
 class News:
-    """校园公告/要闻列表项。"""
+    """校园公告/要闻条目；正文、附件与 PDF 来自本机归档的详情抓取结果。"""
 
     id: str
     channel: str
@@ -78,6 +78,10 @@ class News:
     published_at: str | None
     department: str | None
     summary: str
+    content_text: str = ""
+    attachments: list[dict] = field(default_factory=list)
+    images: list[str] = field(default_factory=list)
+    pdf_url: str = ""
     level: Level = "L0"
 
 
@@ -170,10 +174,16 @@ class StudyCandidate:
     task_total: int = 0
     task_done: int = 0
     task_percent: float = 0.0
+    task_rank: int | None = None
+    class_size: int | None = None
     sign_total: int = 0
     sign_attended: int = 0
+    sign_percent: float = 0.0
     work_total: int = 0
     work_done: int = 0
+    work_score: float | None = None
+    #: 是否匹配到本学期课表或待办，用于在选课面板里先展示当前在学课程。
+    in_term: bool = False
     level: Level = "L1"
 
 
