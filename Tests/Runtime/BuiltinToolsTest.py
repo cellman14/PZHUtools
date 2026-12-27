@@ -403,6 +403,51 @@ class ToolboxExampleTest(unittest.TestCase):
         self.assertIn("imagesEmbedded", converter)
         self.assertIn("imageRegistry", converter)
 
+    def test_pdf_tool_uses_vendored_pdfjs_and_embedded_data(self):
+        """格式转换：PDF 工具懒加载本地 PDF.js，CMap 与标准字体内嵌以适配沙箱。"""
+        root = self.toolbox.runtime.iframe_root("pzhutools/toolbox")
+        index = (root / "index.html").read_text(encoding="utf-8")
+        self.assertIn("tool-pdf-to-markdown.js", index)
+        self.assertIn('id="icon-pdf"', index)
+
+        tool_js = (root / "scripts" / "toolbox" / "tool-pdf-to-markdown.js").read_text(encoding="utf-8")
+        self.assertIn('id: "pdf-to-markdown"', tool_js)
+        self.assertIn('tbxLoadVendor(["pdfjsWorker", "pdfjs", "pdfjsCmaps", "pdfjsFonts"])', tool_js)
+        self.assertIn("TBX_PDF_CMAPS", tool_js)
+        self.assertIn("TBX_PDF_STANDARD_FONTS", tool_js)
+        self.assertIn("CMapReaderFactory", tool_js)
+        self.assertIn("StandardFontDataFactory", tool_js)
+        self.assertIn("PasswordException", tool_js)
+        self.assertIn("tesseractChiSim", tool_js)
+        self.assertIn("createWorker", tool_js)
+        self.assertIn("ocrParagraphStart", tool_js)
+        self.assertIn("tbxPdfOcrCodeLike", tool_js)
+        self.assertIn("ocrTableCandidate", tool_js)
+
+        vendor = root / "vendor" / "toolbox"
+        for name in (
+            "pdfjs-3.11.174.min.js",
+            "pdf.worker-3.11.174.min.js",
+            "pdfjs-cmaps-3.11.174.js",
+            "pdfjs-standard-fonts-3.11.174.js",
+            "tesseract-5.1.1.min.js",
+            "tesseract-worker-5.1.1.js",
+            "tesseract-chi_sim-4.0.0.js",
+            "licenses/pdfjs.txt",
+            "licenses/pdfjs-cmaps.txt",
+            "licenses/tesseract.txt",
+            "licenses/tesseract-core.txt",
+            "licenses/tesseract-chi_sim.txt",
+        ):
+            self.assertTrue((vendor / name).is_file(), f"缺少 {name}")
+
+        vendor_js = (root / "scripts" / "toolbox" / "vendor.js").read_text(encoding="utf-8")
+        for key in ("pdfjsWorker", "pdfjs", "pdfjsCmaps", "pdfjsFonts", "tesseract", "tesseractWorker", "tesseractChiSim"):
+            self.assertIn(f"{key}:", vendor_js)
+
+        manifest = (root.parent / "tool.toml").read_text(encoding="utf-8")
+        self.assertIn("PDF", manifest)
+
 
 if __name__ == "__main__":
     unittest.main()

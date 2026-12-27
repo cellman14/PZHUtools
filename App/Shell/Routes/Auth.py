@@ -51,14 +51,20 @@ def _audit(action: str, target: str, detail: str = "") -> None:
         conn.close()
 
 
-def _call(action: str, provider: str, fn) -> Any:
+_REFRESH_AUTH_MESSAGES = {
+    "zx": "保存的智行登录会话已失效，请点击「扫码登录」重新获取",
+    "jwci": "保存的教务登录会话已失效，请点击「账密登录」重新登录",
+}
+
+
+def _call(action: str, provider: str, fn, *, auth_message: str = "尚未登录或登录已失效") -> Any:
     """执行登录动作并统一错误码；异常文本不回显。"""
     source = _source(provider)
     try:
         result = fn(source)
     except AuthRequired as exc:
         _audit(action, provider, "not_logged_in")
-        raise ApiError("not_logged_in", "尚未登录或登录已失效") from exc
+        raise ApiError("not_logged_in", auth_message) from exc
     except ConfigError as exc:
         _audit(action, provider, "invalid_request")
         raise ApiError("invalid_request", "该登录方式不可用") from exc
@@ -116,9 +122,16 @@ def build_blueprint() -> Blueprint:
 
     @bp.post("/api/auth/<provider>/refresh")
     def refresh(provider: str):
-        """免扫码刷新；当前仅智行支持。"""
+        """用本机保存的凭据免扫码刷新；会话失效时提示重新登录。"""
         manager = extension(ACCOUNTS_KEY)
-        return _call("auth.refresh", provider, manager.refresh)
+        return _call(
+            "auth.refresh",
+            provider,
+            manager.refresh,
+            auth_message=_REFRESH_AUTH_MESSAGES.get(
+                provider, "保存的登录会话已失效，请重新登录"
+            ),
+        )
 
     @bp.delete("/api/auth/<provider>")
     def logout(provider: str):

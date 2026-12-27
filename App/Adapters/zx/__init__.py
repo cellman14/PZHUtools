@@ -6,7 +6,7 @@ from .client import (
     fetch_month,
     fetch_teaching_weeks,
 )
-from .qr_login import ZxLoginError
+from .qr_login import ZxLoginError, ZxSessionExpired
 from .schedule import (
     current_semester,
     period_fields,
@@ -19,6 +19,7 @@ from .schedule import (
 __all__ = [
     "ZxLoginError",
     "ZxScheduleError",
+    "ZxSessionExpired",
     "clear_cache",
     "current_semester",
     "fetch_month",

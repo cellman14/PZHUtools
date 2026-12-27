@@ -7,6 +7,7 @@ App 侧 Import 层只允许经由本文件使用 chaoxing 库；
 from __future__ import annotations
 
 from Adapters.chaoxing.session import (
+    SessionAuthError,
     SessionError,
     check_session,
     load_session_from_cookies_file,
@@ -44,6 +45,7 @@ from Adapters.chaoxing.qr_login import (
 from Adapters.chaoxing.password_login import login_with_password, run_password_login_and_save
 
 __all__ = [
+    "SessionAuthError",
     "SessionError",
     "check_session",
     "load_session_from_cookies_file",

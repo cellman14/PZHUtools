@@ -2,7 +2,8 @@
 
 只读；登录态来自 vault 的 Cookie 文件，登录动作在 Accounts。
 调用方应先 ``check()`` 再取数（与旧路由“先校验登录再抓取”的顺序一致）；
-取数方法不重复校验会话，网络/HTTP 失败抛 ``UpstreamError``。
+取数方法不重复校验会话，网络/HTTP 失败抛 ``UpstreamError``，上游明确
+拒绝凭据抛 ``AuthExpired`` 并回写 Accounts 失效标记。
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
     CaptchaRequired as StudyCaptchaRequired,
     Course,
     CourseStudy,
+    SessionAuthError,
     SessionError,
     check_session,
     course_module_url,
@@ -37,7 +39,7 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
 )
 from Kernel.exceptions import AuthRequired, CaptchaRequired, UpstreamError
 from Kernel.Log import get_logger
-from Capabilities.Data.base import SourceFacade, raise_auth, raise_upstream
+from Capabilities.Data.base import SourceFacade, raise_expired, raise_upstream
 
 _COOKIES = slot("xuexitong", "cookies")
 _log = get_logger("capabilities.data.xuexitong")
@@ -79,33 +81,44 @@ class XuexitongSource(SourceFacade):
     capabilities = ("todo", "inbox", "courses")
     login_slot = _COOKIES
 
-    def __init__(self, vault: Vault) -> None:
-        super().__init__(vault)
+    def __init__(self, vault: Vault, *, accounts=None) -> None:
+        super().__init__(vault, accounts=accounts)
         self._cookies = CookieStore(vault)
 
     # ── 会话 ──────────────────────────────────────────────────────
     def _session(self) -> requests.Session:
-        self._cookies.require(_COOKIES)
+        try:
+            self._cookies.require(_COOKIES)
+        except AuthRequired:
+            self._mark_active()
+            raise
         try:
             return load_session_from_cookies_file(self._vault.slot_path(_COOKIES))
         except SessionError as exc:
+            self._mark_expired(type(exc).__name__)
             raise AuthRequired(f"学习通 Cookie 无法加载：{exc}", cause=exc) from exc
 
-    def check(self) -> None:
-        """校验登录态；失效抛 ``AuthRequired``。"""
+    def _call(self, func, *args, **kwargs):
+        """Adapters 边界：明确拒绝凭据 → AuthExpired；其余故障 → UpstreamError。"""
         try:
-            check_session(self._session())
-        except SessionError as exc:
-            raise_auth("学习通", exc)
+            result = func(*args, **kwargs)
+        except SessionAuthError as exc:
+            self._mark_expired(type(exc).__name__)
+            raise_expired("学习通", exc)
+        except (SessionError, requests.RequestException) as exc:
+            raise_upstream("学习通", exc)
+        self._mark_active()
+        return result
+
+    def check(self) -> None:
+        """在线校验登录态；过期抛 ``AuthExpired``，网络故障抛 ``UpstreamError``。"""
+        self._call(check_session, self._session())
 
     # ── 待办 ──────────────────────────────────────────────────────
     def pending_works(self, *, include_done: bool = False) -> list[dict]:
         """未提交作业；行携带 ``deadline``（ISO，可空）与 ``sort_key``。"""
         session = self._session()
-        try:
-            works = fetch_pending_works(session, include_done=include_done)
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        works = self._call(fetch_pending_works, session, include_done=include_done)
         return [
             _with_deadline(item.to_json_dict(), item, _work_deadline)
             for item in works
@@ -120,15 +133,13 @@ class XuexitongSource(SourceFacade):
     ) -> list[dict]:
         """未完成考试；行携带 ``deadline``（ISO，可空）与 ``sort_key``。"""
         session = self._session()
-        try:
-            exams = fetch_pending_exams(
-                session,
-                hide_expired=hide_expired,
-                enrich_examnotes=enrich_examnotes,
-                include_done=include_done,
-            )
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        exams = self._call(
+            fetch_pending_exams,
+            session,
+            hide_expired=hide_expired,
+            enrich_examnotes=enrich_examnotes,
+            include_done=include_done,
+        )
         return [
             _with_deadline(item.to_json_dict(), item, _exam_deadline)
             for item in exams
@@ -137,20 +148,14 @@ class XuexitongSource(SourceFacade):
     # ── 收件箱 ────────────────────────────────────────────────────
     def messages(self, *, limit: int = 50) -> list[dict]:
         session = self._session()
-        try:
-            items = fetch_messages(session, limit=int(limit))
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        items = self._call(fetch_messages, session, limit=int(limit))
         return [item.to_json_dict() for item in items]
 
     # ── 课程入口 ──────────────────────────────────────────────────
     def courses(self) -> list[Course]:
         """已选课程列表；登录失效抛 ``AuthRequired``，读取失败抛 ``UpstreamError``。"""
         session = self._session()
-        try:
-            return fetch_courses(session)
-        except (SessionError, requests.RequestException) as exc:
-            raise_upstream("学习通", exc)
+        return self._call(fetch_courses, session)
 
     def course_links(self) -> dict[str, dict[str, str]]:
         """课程桌面入口：``"course_id:class_id"`` → ``{"work": url, "exam": url}``。
@@ -184,10 +189,7 @@ class XuexitongSource(SourceFacade):
         已结课课程跳过，沿用旧快照。课程之间留出间隔，降低风控概率。
         """
         session = self._session()
-        try:
-            courses = fetch_courses(session)
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        courses = self._call(fetch_courses, session)
         selected: list = []
         seen: set[tuple[str, str]] = set()
         for course in courses:
@@ -216,6 +218,9 @@ class XuexitongSource(SourceFacade):
                     error_type=type(exc).__name__,
                 )
                 break
+            except SessionAuthError as exc:
+                self._mark_expired(type(exc).__name__)
+                break
             except SessionError as exc:
                 _log.warning(
                     "study_summary_skipped",
@@ -238,10 +243,7 @@ class XuexitongSource(SourceFacade):
         遇到验证码立即停止并保留已拿到的部分；单门课的会话故障只跳过该课。
         """
         session = self._session()
-        try:
-            courses = fetch_courses(session)
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        courses = self._call(fetch_courses, session)
         selected = [
             course for course in courses
             if course.course_id in course_ids and course.course_id and course.class_id
@@ -262,6 +264,9 @@ class XuexitongSource(SourceFacade):
                     error_type=type(exc).__name__,
                 )
                 break
+            except SessionAuthError as exc:
+                self._mark_expired(type(exc).__name__)
+                break
             except SessionError as exc:
                 _log.warning(
                     "study_batch_skipped",
@@ -280,10 +285,7 @@ class XuexitongSource(SourceFacade):
     def study_detail(self, course_id: str) -> dict:
         """单门课的摘要、签到记录与任务点；课程不存在抛 ``ValueError``。"""
         session = self._session()
-        try:
-            courses = fetch_courses(session)
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        courses = self._call(fetch_courses, session)
         course = next(
             (item for item in courses if item.course_id == str(course_id).strip()),
             None,
@@ -300,6 +302,9 @@ class XuexitongSource(SourceFacade):
                 "学习通要求验证码，请稍后在设置里刷新学习通登录态，或稍后重试",
                 cause=exc,
             ) from exc
+        except SessionAuthError as exc:
+            self._mark_expired(type(exc).__name__)
+            raise_expired("学习通", exc)
         except SessionError as exc:
             raise_upstream("学习通", exc)
         return {
@@ -315,10 +320,7 @@ class XuexitongSource(SourceFacade):
         用它给详情页保留「任课老师签到习惯」的数据；课程不存在抛 ``ValueError``。
         """
         session = self._session()
-        try:
-            courses = fetch_courses(session)
-        except SessionError as exc:
-            raise_upstream("学习通", exc)
+        courses = self._call(fetch_courses, session)
         course = next(
             (item for item in courses if item.course_id == str(course_id).strip()),
             None,
@@ -331,6 +333,9 @@ class XuexitongSource(SourceFacade):
             raise CaptchaRequired(
                 "学习通签到接口要求验证码，请稍后重试", cause=exc
             ) from exc
+        except SessionAuthError as exc:
+            self._mark_expired(type(exc).__name__)
+            raise_expired("学习通", exc)
         except SessionError as exc:
             raise_upstream("学习通", exc)
         return {

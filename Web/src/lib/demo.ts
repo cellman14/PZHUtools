@@ -56,9 +56,9 @@ export const demoMessages: Message[] = [
 ];
 
 export const demoNews: News[] = [
-  { id: 'n1', channel: 'tzgg', title: '关于 2026-2027 学年第二学期选课工作的通知', url: 'https://www.pzhu.cn/', published_at: dateKey(new Date()), department: '教务处', summary: '选课分三轮进行。', level: 'L0' },
-  { id: 'n2', channel: 'pdyw', title: '冬季校园招聘会将于 12 月 18 日举行', url: 'https://www.pzhu.cn/', published_at: dateKey(addDays(new Date(), -1)), department: '招生就业处', summary: '86 家企业参会。', level: 'L0' },
-  { id: 'n3', channel: 'board', title: '图书馆元旦开放时间调整', url: 'https://board.pzhu.cn/', published_at: dateKey(addDays(new Date(), -2)), department: '图书馆', summary: '开放时间见馆内公告。', level: 'L0' },
+  { id: 'n1', channel: 'tzgg', title: '关于 2026-2027 学年第二学期选课工作的通知', url: 'https://www.pzhu.cn/', published_at: dateKey(new Date()), department: '教务处', summary: '选课分三轮进行。', content_text: '各位同学：\n2026-2027 学年第二学期选课分三轮进行，请按通知时间登录教务系统完成选课。', attachments: [], images: [], pdf_url: '', level: 'L0' },
+  { id: 'n2', channel: 'pdyw', title: '冬季校园招聘会将于 12 月 18 日举行', url: 'https://www.pzhu.cn/', published_at: dateKey(addDays(new Date(), -1)), department: '招生就业处', summary: '86 家企业参会。', content_text: '本次冬季校园招聘会共有 86 家企业参会，涵盖信息技术、智能制造、教育等行业。', attachments: [], images: [], pdf_url: '', level: 'L0' },
+  { id: 'n3', channel: 'board', title: '图书馆元旦开放时间调整', url: 'https://board.pzhu.cn/', published_at: dateKey(addDays(new Date(), -2)), department: '图书馆', summary: '开放时间见馆内公告。', content_text: '元旦期间图书馆开放时间调整如下：1 月 1 日 09:00—17:00，1 月 2 日起恢复正常。', attachments: [], images: [], pdf_url: '', level: 'L0' },
 ];
 
 const RAW: Array<[number, string, string, string, string, string]> = [
@@ -192,20 +192,24 @@ export const demoStudyCandidates: StudyCandidate[] = [
     course_id: demoSummary.course_id, class_id: demoSummary.class_id, name: demoSummary.name,
     teacher: '张会', ended: false, status: 'active', scanned_at: demoSummary.scanned_at,
     task_total: demoSummary.task_total, task_done: demoSummary.task_done, task_percent: demoSummary.task_percent,
-    sign_total: demoSummary.sign_total, sign_attended: demoSummary.sign_attended,
-    work_total: demoSummary.work_total, work_done: demoSummary.work_done, level: 'L1',
+    task_rank: demoSummary.task_rank, class_size: demoSummary.class_size,
+    sign_total: demoSummary.sign_total, sign_attended: demoSummary.sign_attended, sign_percent: demoSummary.sign_percent,
+    work_total: demoSummary.work_total, work_done: demoSummary.work_done, work_score: demoSummary.work_score,
+    in_term: true, level: 'L1',
   },
   {
     course_id: 'demo-2', class_id: 'demo-class-2', name: '数据结构', teacher: '张会',
     ended: false, status: 'completed', scanned_at: demoSummary.scanned_at,
-    task_total: 30, task_done: 30, task_percent: 100, sign_total: 8, sign_attended: 8,
-    work_total: 6, work_done: 6, level: 'L1',
+    task_total: 30, task_done: 30, task_percent: 100, task_rank: 5, class_size: 40,
+    sign_total: 8, sign_attended: 8, sign_percent: 100,
+    work_total: 6, work_done: 6, work_score: 92.5, in_term: false, level: 'L1',
   },
   {
     course_id: 'demo-3', class_id: 'demo-class-3', name: '大学物理', teacher: '张会',
     ended: true, status: 'ended', scanned_at: demoSummary.scanned_at,
-    task_total: 24, task_done: 24, task_percent: 100, sign_total: 6, sign_attended: 6,
-    work_total: 4, work_done: 4, level: 'L1',
+    task_total: 24, task_done: 24, task_percent: 100, task_rank: 2, class_size: 38,
+    sign_total: 6, sign_attended: 6, sign_percent: 100,
+    work_total: 4, work_done: 4, work_score: 88, in_term: false, level: 'L1',
   },
 ];
 

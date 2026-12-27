@@ -97,6 +97,22 @@ class JwciClient:
             raise JwciAuthError("JWCi session is not logged in or has expired")
         return text
 
+    def check_session(self) -> None:
+        """Confirm the saved session can read an authenticated page."""
+        html = self._read(
+            THEORY_SCHEDULE_PATH,
+            {
+                "xnxq01id": "",
+                "zc": "",
+                "kbjcmsid": "",
+                "cj0701id": "",
+                "demo": "",
+                "wkbkc": "1",
+            },
+        )
+        if not is_authenticated_page(html):
+            raise JwciAuthError("JWCi session is not logged in or has expired")
+
     def fetch_theory_schedule(
         self,
         semester: str,

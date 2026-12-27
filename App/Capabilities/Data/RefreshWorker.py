@@ -6,8 +6,9 @@
 由 ``kick`` 触发并受 10 分钟冷却约束。
 
 失败处理：保留上一份成功快照，按 5 分钟 × 2^(n-1) 退避，上限为该数据集的
-刷新间隔；未登录不算失败，跳过等待下一轮。同一时刻只跑一个数据集，避免
-多路上游请求互相拖慢。
+刷新间隔；尚未登录不算失败，跳过等待下一轮，已保存凭据被上游明确拒绝则记为
+``AuthExpired`` 失败并上报 ``last_error``，避免静默漏同步。同一时刻只跑一个
+数据集，避免多路上游请求互相拖慢。
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from Capabilities.Data.SnapshotStore import SnapshotStore
 from Kernel import Config
 from Kernel.Clock import now, now_iso
 from Kernel.Log import get_logger
-from Kernel.exceptions import AuthRequired
+from Kernel.exceptions import AuthExpired, AuthRequired
 
 _log = get_logger("capabilities.data.refresh")
 
@@ -263,6 +264,11 @@ class RefreshWorker:
         result: dict = {"target": name, "ok": False}
         try:
             data = _HANDLERS[name](self)
+        except AuthExpired as exc:
+            message = str(exc)[:200]
+            result.update(ok=False, error=type(exc).__name__, message=message)
+            self._mark(name, failed=True, error=type(exc).__name__)
+            _log.warning("refresh_auth_expired", target=name, error=message)
         except AuthRequired as exc:
             result.update(ok=True, skipped=str(exc) or "未登录")
             self._mark(name, failed=False)

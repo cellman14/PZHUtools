@@ -2,20 +2,26 @@
 
 工具只能通过 ``Data`` 读摘要与详情；选课、全量扫描、进度与按老师聚合属于
 宿主 UI 的职责，放在这里，不扩大工具 SDK 的方法预算。写入全部落 SQLite，
-读路径不访问上游。
+读路径不访问上游；教务课表缓存只在用户触发全量扫描时刷新。
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import fields
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from Adapters.jwci.Src.Boot.JwciBoot import parse_week_numbers
 from Capabilities.Data.StudyAnalysis import (
     classify_candidate,
     enrich_signs,
+    normalize_course,
+    similar_names,
     teacher_habits,
+    teacher_match,
 )
-from Kernel.Clock import now_iso
+from Kernel.Clock import now, now_iso
 from Kernel.Log import get_logger
 from Kernel.exceptions import CaptchaRequired
 from Models import (
@@ -39,12 +45,83 @@ _MODEL_META = "selection_confirmed"
 _META_LAST_FULL = "last_full_scan_at"
 _META_LAST_SCAN = "last_scan_at"
 _META_WARNING = "last_scan_warning"
+_META_TIMETABLE = "study_timetable"
+_META_TIMETABLE_AT = "study_timetable_at"
+_TIMETABLE_INTERVAL = 86_400.0
 
 
 def _from_row(model: type[Any], row: dict) -> Any:
     """只取模型声明的字段，容忍缓存里的多余键。"""
     allowed = {field.name for field in fields(model)}
     return model(**{key: value for key, value in row.items() if key in allowed})
+
+
+def _int(value: object, default: int = 0) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _float(value: object, default: float = 0.0) -> float:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _opt_int(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _opt_float(value: object) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _expand_timetable(rows: list[dict], week1_monday: str) -> list[dict]:
+    """教务理论课表 → 按日期的课程事件（含教师与起止时间）。"""
+    try:
+        monday = datetime.strptime(str(week1_monday or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return []
+    events: list[dict] = []
+    seen: set[tuple[str, str, str, str]] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        course = str(row.get("course") or "").strip()
+        teacher = str(row.get("teacher") or "").strip()
+        time_text = str(row.get("time") or "").strip()
+        day_index = _int(row.get("day_index"), 0)
+        if not course or "-" not in time_text or not (1 <= day_index <= 7):
+            continue
+        try:
+            weeks = parse_week_numbers(str(row.get("weeks") or ""))
+        except Exception:  # noqa: BLE001 - 坏行只跳过，不影响其它课程
+            continue
+        for week in weeks:
+            if week < 1:
+                continue
+            day = monday + timedelta(days=(week - 1) * 7 + (day_index - 1))
+            key = (day.isoformat(), time_text, course, teacher)
+            if key in seen:
+                continue
+            seen.add(key)
+            events.append({
+                "date": key[0], "time": time_text, "course": course, "teacher": teacher,
+            })
+    events.sort(key=lambda item: (item["date"], item["time"], item["course"]))
+    return events
 
 
 class StudyService:
@@ -65,18 +142,20 @@ class StudyService:
         return self._store.tracked()
 
     def candidates(self) -> list[StudyCandidate]:
-        """候选课程及其状态（进行中/已完成/已结课/未知）。"""
+        """候选课程及其状态（本学期/进行中/已完成/已结课/未知）。"""
         summaries = self._summary_rows()
         rows = self._store.candidates()
         if not rows:
+            teachers = self._course_teachers()
             rows = [
                 {
                     **dict(summary),
-                    "teacher": "",
+                    "teacher": teachers.get(str(summary.get("course_id") or ""), ""),
                     "ended": 1 if summary.get("ended") else 0,
                 }
                 for summary in summaries.values()
             ]
+        names, teachers, semester = self._term_context()
         out: list[StudyCandidate] = []
         for row in rows:
             cid = str(row.get("course_id") or "")
@@ -84,21 +163,30 @@ class StudyService:
                 continue
             summary = summaries.get(cid)
             ended = bool(row.get("ended"))
+            name = str(row.get("name") or "")
+            teacher = str(row.get("teacher") or "")
             out.append(StudyCandidate(
                 course_id=cid,
                 class_id=str(row.get("class_id") or ""),
-                name=str(row.get("name") or ""),
-                teacher=str(row.get("teacher") or ""),
+                name=name,
+                teacher=teacher,
                 ended=ended,
                 status=classify_candidate(summary, ended),
                 scanned_at=str((summary or {}).get("scanned_at") or row.get("scanned_at") or ""),
-                task_total=int((summary or {}).get("task_total") or 0),
-                task_done=int((summary or {}).get("task_done") or 0),
-                task_percent=float((summary or {}).get("task_percent") or 0.0),
-                sign_total=int((summary or {}).get("sign_total") or 0),
-                sign_attended=int((summary or {}).get("sign_attended") or 0),
-                work_total=int((summary or {}).get("work_total") or 0),
-                work_done=int((summary or {}).get("work_done") or 0),
+                task_total=_int((summary or {}).get("task_total")),
+                task_done=_int((summary or {}).get("task_done")),
+                task_percent=_float((summary or {}).get("task_percent")),
+                task_rank=_opt_int((summary or {}).get("task_rank")),
+                class_size=_opt_int((summary or {}).get("class_size")),
+                sign_total=_int((summary or {}).get("sign_total")),
+                sign_attended=_int((summary or {}).get("sign_attended")),
+                sign_percent=_float((summary or {}).get("sign_percent")),
+                work_total=_int((summary or {}).get("work_total")),
+                work_done=_int((summary or {}).get("work_done")),
+                work_score=_opt_float((summary or {}).get("work_score")),
+                in_term=(not ended) and self._in_term(
+                    name, teacher, names, teachers, semester
+                ),
             ))
         return out
 
@@ -129,6 +217,7 @@ class StudyService:
     # ── 扫描 ──────────────────────────────────────────────────────
     def scan_all(self, progress: Progress | None = None) -> int:
         """全量扫描全部课程，保存候选列表与摘要；返回快照总条数。"""
+        self._refresh_timetable(force=True)
         courses = self._sources.xuexitong.courses()
         rows = [
             {
@@ -136,7 +225,7 @@ class StudyService:
                 "class_id": str(getattr(course, "class_id", "") or ""),
                 "name": str(getattr(course, "name", "") or ""),
                 "teacher": str(getattr(course, "teacher", "") or ""),
-                "ended": int(getattr(course, "state", 0) or 0) == 1,
+                "ended": _int(getattr(course, "state", 0)) == 1,
             }
             for course in courses
         ]
@@ -152,6 +241,7 @@ class StudyService:
         tracked = self._store.tracked()
         if not tracked:
             return 0
+        self._refresh_timetable(force=False)
         summaries = self._summary_rows()
         ids = {
             str(row.get("course_id") or "")
@@ -239,8 +329,12 @@ class StudyService:
         raw_signs = (cached or {}).get("sign_records") or []
         raw_tasks = (cached or {}).get("task_points") or []
         events = self._events()
+        teacher = self._teacher_of(cid)
         signs_rows = enrich_signs(
-            [row for row in raw_signs if isinstance(row, dict)], summary.name, events
+            [row for row in raw_signs if isinstance(row, dict)],
+            summary.name,
+            events,
+            teacher=teacher,
         )
         signs = [_from_row(StudySignRecord, row) for row in signs_rows]
         tasks = [
@@ -295,7 +389,9 @@ class StudyService:
             ]
             records.extend(
                 {**row, "course": name}
-                for row in enrich_signs(signs, name, events)
+                for row in enrich_signs(
+                    signs, name, events, teacher=self._teacher_of(cid)
+                )
             )
         habits = [
             _from_row(StudyTeacherHabit, row) for row in teacher_habits(records)
@@ -342,13 +438,135 @@ class StudyService:
             for row in rows if row.get("course_id")
         }
 
-    def _events(self) -> list[dict]:
-        """课表事件；课表不可用时返回空表，不阻断分析。"""
+    # ── 课表与学期匹配 ────────────────────────────────────────────
+    def _cached_timetable(self) -> list[dict]:
+        """读本机缓存的教务课表事件；没有或损坏时返回空表。"""
+        raw = self._store.meta(_META_TIMETABLE)
+        if not raw:
+            return []
         try:
-            return list(self._data.schedule().daily)
+            rows = json.loads(raw)
+        except ValueError:
+            return []
+        if not isinstance(rows, list):
+            return []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def _timeteable_fresh(self) -> bool:
+        stamp = self._store.meta(_META_TIMETABLE_AT)
+        if not stamp:
+            return False
+        try:
+            at = datetime.fromisoformat(str(stamp))
+        except ValueError:
+            return False
+        if at.tzinfo is None:
+            at = at.astimezone()
+        return (now() - at).total_seconds() < _TIMETABLE_INTERVAL
+
+    def _refresh_timetable(self, *, force: bool = False) -> list[dict]:
+        """刷新教务课表缓存；拉取失败时保留已有缓存，不抛异常。"""
+        cached = self._cached_timetable()
+        if cached and not force and self._timeteable_fresh():
+            return cached
+        try:
+            schedule = self._data.schedule()
+            semester = str(schedule.semester or "")
+            week1 = str(schedule.week1_monday or "")
+            academic = getattr(self._sources, "academic", None)
+            if not semester or not week1 or academic is None:
+                return cached
+            payload = academic.fetch_schedule(semester)
+            rows = payload.get("theory") if isinstance(payload, dict) else None
+            events = _expand_timetable(rows or [], week1)
+            if not events:
+                return cached
+            self._store.set_meta(
+                _META_TIMETABLE, json.dumps(events, ensure_ascii=False)
+            )
+            self._store.set_meta(_META_TIMETABLE_AT, now_iso())
+            return events
+        except Exception as exc:  # noqa: BLE001 - 教务课表可缺，不影响学习统计扫描
+            _log.warning(
+                "study_timetable_unavailable", error_type=type(exc).__name__
+            )
+            return cached
+
+    def _events(self) -> list[dict]:
+        """签到时机匹配用的课表事件：优先教务课表，再叠加智行课表。"""
+        events = list(self._cached_timetable())
+        try:
+            events.extend(list(self._data.schedule().daily))
         except Exception as exc:  # noqa: BLE001 - 课表缓存损坏不应让统计页失败
             _log.warning("study_schedule_unavailable", error_type=type(exc).__name__)
-            return []
+        return events
+
+    def _term_context(self) -> tuple[list[str], list[str], str]:
+        """本学期匹配上下文：课表/待办里的课程名、教师名与本学期名。"""
+        names: list[str] = []
+        teachers: list[str] = []
+        for event in self._events():
+            course = normalize_course(str(event.get("course") or ""))
+            if course:
+                names.append(course)
+            teacher = str(event.get("teacher") or "").strip()
+            if teacher:
+                teachers.append(teacher)
+        try:
+            for todo in self._data.todos():
+                course = normalize_course(str(getattr(todo, "course", "") or ""))
+                if course:
+                    names.append(course)
+        except Exception as exc:  # noqa: BLE001 - 待办快照缺失不影响选课
+            _log.warning("study_todos_unavailable", error_type=type(exc).__name__)
+        try:
+            semester = normalize_course(str(self._data.schedule().semester or ""))
+        except Exception:  # noqa: BLE001 - 课表不可读时不做学期名匹配
+            semester = ""
+        return names, teachers, semester
+
+    @staticmethod
+    def _in_term(
+        name: str,
+        teacher: str,
+        names: list[str],
+        teachers: list[str],
+        semester: str,
+    ) -> bool:
+        """课程是否匹配到本学期课表、待办或学期名。"""
+        norm_name = normalize_course(name)
+        if semester:
+            compact = semester.replace("-", "")
+            if compact and compact in norm_name.replace("-", ""):
+                return True
+        if any(similar_names(norm_name, item) for item in names):
+            return True
+        if teacher and any(teacher_match(teacher, item) for item in teachers):
+            return True
+        return False
+
+    def _course_teachers(self) -> dict[str, str]:
+        """学习通课程快照里的课程 ID → 教师名；读不到时返回空表。"""
+        teachers: dict[str, str] = {}
+        try:
+            for course in self._data.courses():
+                parts = str(getattr(course, "id", "") or "").split(":")
+                if len(parts) >= 4 and parts[2]:
+                    teacher = str(getattr(course, "teacher", "") or "").strip()
+                    if teacher and parts[2] not in teachers:
+                        teachers[parts[2]] = teacher
+        except Exception as exc:  # noqa: BLE001 - 课程快照不可读时教师留空
+            _log.warning("study_teacher_lookup_failed", error_type=type(exc).__name__)
+        return teachers
+
+    def _teacher_of(self, course_id: str) -> str:
+        """从候选课程或课程快照里找一门课的教师名；找不到返回空串。"""
+        for row in self._store.candidates():
+            if str(row.get("course_id") or "") == course_id:
+                teacher = str(row.get("teacher") or "").strip()
+                if teacher:
+                    return teacher
+        return self._course_teachers().get(course_id, "")
 
 
 __all__ = ["StudyService"]

@@ -23,6 +23,14 @@ class FakeWorker:
         names = list(targets) if targets is not None else ["todos"]
         return {"started": True, "targets": names, "reason": None}
 
+    def status(self) -> dict:
+        return {
+            "running": True,
+            "active": "todos",
+            "pending": ["messages"],
+            "targets": {},
+        }
+
 
 class RefreshRouteTest(ShellTestBase):
     def test_without_worker_reports_not_started(self):
@@ -74,6 +82,18 @@ class RefreshRouteTest(ShellTestBase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.body(response)["error"]["code"], "invalid_request")
+
+    def test_status_exposes_refresh_queue_for_ui_polling(self):
+        body = self.body(self.client.get("/api/status"))
+        self.assertIsNone(body["data"]["refresh"])
+
+        worker = FakeWorker()
+        self.app.extensions[REFRESH_WORKER_KEY] = worker
+        body = self.body(self.client.get("/api/status"))
+        self.assertEqual(
+            body["data"]["refresh"],
+            {"running": True, "active": "todos", "pending": ["messages"], "targets": {}},
+        )
 
 
 if __name__ == "__main__":

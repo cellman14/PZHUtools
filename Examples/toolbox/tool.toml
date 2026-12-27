@@ -3,7 +3,7 @@ id = "pzhutools/toolbox"
 name = "格式转换"
 version = "0.1.0"
 api = 1
-summary = "Word / Excel / HTML / TXT 与 Markdown 互转，全部在浏览器内完成"
+summary = "PDF / Word / Excel / HTML / TXT 转 Markdown，Markdown 转 Word，全部在浏览器内完成"
 author = "PZHUtools"
 license = "MIT"
 

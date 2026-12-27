@@ -95,6 +95,9 @@ Cookie 重新签发 token——`GET /DataCenter/Portal/RedirectWithUserInfo?url=
 
 - token 文件缺失/格式异常 → `ZxAuthError`（提示重新扫码）。
 - 网络失败 → `ZxScheduleError`，课表能力回退到智行缓存/教务缓存。
+- 免扫码刷新时保存的 Cookie 被门户拒绝（未返回 `SsoUrl` / `userInfo`）→
+  `ZxSessionExpired`（可由 provider 翻译为需要重新扫码）；网络与写盘失败仍为
+  `ZxLoginError`（上游故障）。收到 401/403 时 Accounts 会把状态回写为 `expired`。
 - 已拒绝/已取消事件：`showRejectEvent=false` 不返回，符合「只读当前课表」。
 - 本项目只读；不创建、修改或删除智行事件。
 

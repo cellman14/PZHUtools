@@ -16,6 +16,7 @@
 
   type StudyFilter = 'active' | 'completed' | 'ended' | 'all';
   type ViewMode = 'course' | 'teacher';
+  type CandidateView = 'term' | 'active' | 'completed' | 'ended' | 'unknown' | 'all';
 
   let overview: StudyOverview | null = null;
   let candidates: StudyCandidate[] = [];
@@ -38,6 +39,8 @@
   let expandedTeacher = '';
   let awaitingScan = false;
   let scanPolls = 0;
+  let candidateView: CandidateView = 'term';
+  let expandedCandidate = '';
 
   onMount(() => {
     if (demo) {
@@ -164,6 +167,8 @@
     checked = {};
     const tracked = status?.tracked_ids ?? [];
     for (const item of candidates) checked[item.course_id] = tracked.includes(item.course_id);
+    candidateView = candidates.some((item) => item.in_term && !item.ended) ? 'term' : 'all';
+    expandedCandidate = '';
     selecting = true;
   }
 
@@ -284,10 +289,8 @@
 
   function isCompleted(item: StudySummary): boolean {
     if (isEnded(item)) return false;
-    if (item.task_total > 0) return item.task_done >= item.task_total;
-    if (item.sign_total + item.work_total === 0) return false;
-    return (item.sign_total === 0 || item.sign_attended >= item.sign_total)
-      && (item.work_total === 0 || item.work_done >= item.work_total);
+    // 只有存在任务点且全部完成才算已完成；没有任务点的活动/问卷课程不推断。
+    return item.task_total > 0 && item.task_done >= item.task_total;
   }
 
   function countLabel(rows: Array<{ label: string; count: number }>): string {
@@ -322,12 +325,22 @@
       : filter === 'ended'
         ? endedItems
         : (overview?.items ?? []);
-  $: groups = {
-    active: candidates.filter((item) => item.status === 'active'),
-    completed: candidates.filter((item) => item.status === 'completed'),
-    ended: candidates.filter((item) => item.status === 'ended'),
-    unknown: candidates.filter((item) => item.status === 'unknown'),
-  };
+  $: termCandidates = candidates.filter((item) => item.in_term && !item.ended);
+  $: otherActive = candidates.filter((item) => !item.ended && item.status === 'active' && !item.in_term);
+  $: completedCandidates = candidates.filter((item) => item.status === 'completed');
+  $: endedCandidates = candidates.filter((item) => item.status === 'ended');
+  $: unknownCandidates = candidates.filter((item) => item.status === 'unknown');
+  $: candidateTabs = [
+    { key: 'term', label: '本学期', items: termCandidates },
+    { key: 'active', label: '其他进行中', items: otherActive },
+    { key: 'completed', label: '已完成', items: completedCandidates },
+    { key: 'ended', label: '已结课', items: endedCandidates },
+    { key: 'unknown', label: '未扫描', items: unknownCandidates },
+    { key: 'all', label: '全部', items: candidates },
+  ];
+  $: visibleCandidates = candidateView === 'all'
+    ? candidates
+    : (candidateTabs.find((tab) => tab.key === candidateView)?.items ?? []);
   $: visibleTasks = detail
     ? (showAllTasks ? detail.task_points : detail.task_points.slice(0, 20))
     : [];
@@ -335,12 +348,6 @@
   $: courseUrl = selectedSummary
     ? `https://mooc1.chaoxing.com/mycourse/studentcourse?courseId=${encodeURIComponent(selectedSummary.course_id)}&clazzid=${encodeURIComponent(selectedSummary.class_id)}`
     : '';
-  $: groupList = [
-    { label: '进行中', items: groups.active },
-    { label: '已完成', items: groups.completed },
-    { label: '已结课', items: groups.ended },
-    { label: '未扫描', items: groups.unknown },
-  ];
 </script>
 
 <section class="page is-active">
@@ -366,7 +373,7 @@
           <Icon name="refresh" small />{refreshing ? '已触发' : '更新所选'}
         </button>
       {/if}
-      {#if !demo && status?.confirmed}
+      {#if status?.confirmed}
         <button class="btn ghost" on:click={openSelection}>管理跟踪课程</button>
       {/if}
     </div>
@@ -381,8 +388,8 @@
         {/if}
       </div>
       <p class="muted">
-        首次使用会扫描全部课程并按状态分类；确认后，宿主只展示和抓取勾选的课程。
-        已结课课程只用于查看历史，不会再被扫描。
+        首次使用会扫描全部课程；默认先展示匹配到本学期课表或待办的课程。
+        确认后只展示和抓取勾选的课程，已结课课程不会再被扫描。
       </p>
 
       {#if status.scanning}
@@ -399,27 +406,60 @@
         </button>
       {/if}
 
-      {#each groupList as group (group.label)}
-        {#if group.items.length}
-          <div class="group">
-            <div class="group-head">
-              <strong>{group.label} · {group.items.length}</strong>
-              <button class="btn ghost sm" on:click={() => checkGroup(group.items, true)}>全选</button>
-              <button class="btn ghost sm" on:click={() => checkGroup(group.items, false)}>清空</button>
-            </div>
-            <div class="candidate-grid">
-              {#each group.items as item (item.course_id)}
-                <label class="candidate">
+      <div class="filters candidate-filters">
+        {#each candidateTabs as tab (tab.key)}
+          {#if tab.items.length || tab.key === 'term' || tab.key === 'all'}
+            <button class="btn sm ghost" class:active={candidateView === tab.key} aria-pressed={candidateView === tab.key}
+              on:click={() => (candidateView = tab.key)}>{tab.label} {tab.items.length}</button>
+          {/if}
+        {/each}
+        <span class="spacer"></span>
+        <button class="btn ghost sm" on:click={() => checkGroup(visibleCandidates, true)}>全选本页</button>
+        <button class="btn ghost sm" on:click={() => checkGroup(visibleCandidates, false)}>清空</button>
+      </div>
+
+      {#if visibleCandidates.length === 0}
+        <p class="muted candidate-empty">这个分类下没有课程，可切换上方分类查看。</p>
+      {:else}
+        <div class="candidate-list">
+          {#each visibleCandidates as item (item.course_id)}
+            <div class="candidate-card" class:expanded={expandedCandidate === item.course_id}>
+              <div class="candidate-row">
+                <label class="candidate-check">
                   <input type="checkbox" bind:checked={checked[item.course_id]} />
                   <span class="candidate-name">{item.name}</span>
-                  {#if item.teacher}<span class="muted">{item.teacher}</span>{/if}
-                  <span class="chip quiet">{item.task_done}/{item.task_total} 任务点</span>
                 </label>
-              {/each}
+                {#if item.teacher}<span class="muted candidate-teacher">{item.teacher}</span>{/if}
+                {#if item.in_term}<span class="chip brand">本学期</span>{/if}
+                {#if item.ended}<span class="chip quiet">已结课</span>
+                {:else if item.status === 'completed'}<span class="chip quiet">已完成</span>
+                {:else if item.status === 'unknown'}<span class="chip quiet">未扫描</span>{/if}
+                <span class="candidate-brief">
+                  任务点 {item.task_done}/{item.task_total}
+                  · 签到 {item.sign_attended}/{item.sign_total}
+                  · 作业 {item.work_done}/{item.work_total}
+                </span>
+                <button class="btn ghost sm" on:click={() => (expandedCandidate = expandedCandidate === item.course_id ? '' : item.course_id)}>
+                  {expandedCandidate === item.course_id ? '收起' : '详情'}
+                </button>
+              </div>
+              {#if expandedCandidate === item.course_id}
+                <div class="candidate-detail">
+                  <div class="mini-stats">
+                    <div><small>任务点</small><strong>{item.task_done}/{item.task_total} · {item.task_percent}%</strong></div>
+                    <div><small>签到出勤</small><strong>{item.sign_attended}/{item.sign_total} · {item.sign_percent}%</strong></div>
+                    <div><small>作业</small><strong>{item.work_done}/{item.work_total}{item.work_total > 0 && item.work_score !== null ? ` · ${item.work_score} 分` : ''}</strong></div>
+                    <div><small>任务点排名</small><strong>{item.task_rank !== null && item.class_size !== null ? `${item.task_rank}/${item.class_size}` : '—'}</strong></div>
+                  </div>
+                  <p class="muted candidate-meta">
+                    课程 ID {item.course_id} · 班级 {item.class_id} · 快照 {item.scanned_at ? formatStamp(item.scanned_at) : '尚未扫描'}
+                  </p>
+                </div>
+              {/if}
             </div>
-          </div>
-        {/if}
-      {/each}
+          {/each}
+        </div>
+      {/if}
 
       {#if status.warning}
         <p class="warning">{status.warning}</p>
@@ -517,7 +557,7 @@
         <button class="btn sm ghost" class:active={filter === 'ended'} aria-pressed={filter === 'ended'} on:click={() => (filter = 'ended')}>已结课 {endedItems.length}</button>
         <button class="btn sm ghost" class:active={filter === 'all'} aria-pressed={filter === 'all'} on:click={() => (filter = 'all')}>全部 {overview.items.length}</button>
       </div>
-      <p class="muted filter-note">已完成：任务点全部完成；没有任务点的课程按签到与作业全部完成判断。</p>
+      <p class="muted filter-note">已完成：存在任务点且全部完成；没有任务点的课程不推断为已完成。</p>
 
       {#if visibleItems.length === 0}
         <div class="card empty">当前筛选下没有课程，可切换上方筛选查看。</div>
@@ -672,12 +712,23 @@
   .setup h2 { font-size: 15px; margin: 0; }
   .scan-box { margin: 12px 0; padding: 10px 12px; border-radius: 9px; background: var(--surface-2); font-size: 12px; }
   .scan-box p { margin: 0 0 8px; }
-  .group { margin-top: 16px; }
-  .group-head { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
-  .group-head strong { flex: 1; }
-  .candidate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-  .candidate { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; font-size: 12px; cursor: pointer; }
-  .candidate-name { flex: 1; font-weight: 600; }
+  .candidate-filters { align-items: center; margin-top: 12px; }
+  .candidate-filters .spacer { flex: 1; }
+  .candidate-list { display: grid; gap: 6px; margin-top: 4px; }
+  .candidate-card { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .candidate-card.expanded { border-color: var(--line-2); background: var(--surface-2); }
+  .candidate-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; font-size: 12px; }
+  .candidate-check { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; cursor: pointer; }
+  .candidate-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .candidate-teacher { color: var(--ink-3); font-size: 11px; }
+  .candidate-brief { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+  .candidate-detail { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
+  .mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .mini-stats div { background: var(--surface); border-radius: 7px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
+  .mini-stats small { color: var(--ink-3); font-size: 10px; }
+  .mini-stats strong { font-size: 12px; font-weight: 600; }
+  .candidate-meta { margin: 8px 0 0; font-size: 10.5px; }
+  .candidate-empty { margin: 14px 0; font-size: 12px; }
   .setup-actions { margin-top: 16px; display: flex; justify-content: flex-end; }
   .warning { margin: 12px 0 0; color: var(--amber, #b26a00); font-size: 12px; }
   .summary-line { margin: 0 0 12px; font-size: 12px; }

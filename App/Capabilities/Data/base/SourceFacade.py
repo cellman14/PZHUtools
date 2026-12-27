@@ -22,7 +22,7 @@ class SourceFacade:
     capabilities: tuple[str, ...] = ()
     login_slot: CredentialSlot | None = None
 
-    def __init__(self, vault: Vault) -> None:
+    def __init__(self, vault: Vault, *, accounts=None) -> None:
         if not self.key or not self.label:
             raise ValueError("数据源门面必须声明 key 与 label")
         if self.login_slot is not None and self.login_slot.source != self.key:
@@ -30,6 +30,27 @@ class SourceFacade:
                 f"门面 {self.key} 的凭据槽位属于 {self.login_slot.source}"
             )
         self._vault = vault
+        self._accounts = accounts
+
+    def _mark_expired(self, reason: str = "") -> None:
+        """把上游明确的登录失效回写到 Accounts（含跨进程持久化）。"""
+        accounts = getattr(self, "_accounts", None)
+        if accounts is None:
+            return
+        try:
+            accounts.mark_expired(self.key, reason=reason)
+        except Exception:  # noqa: BLE001 - 状态回写失败不改变原始业务错误
+            return
+
+    def _mark_active(self) -> None:
+        """把最近一次请求成功回写到 Accounts，清除失效标记。"""
+        accounts = getattr(self, "_accounts", None)
+        if accounts is None:
+            return
+        try:
+            accounts.mark_active(self.key)
+        except Exception:  # noqa: BLE001 - 状态回写失败不改变原始业务结果
+            return
 
     def ready(self) -> bool:
         """必需凭据是否已保存（只查文件，不验证有效性）。"""

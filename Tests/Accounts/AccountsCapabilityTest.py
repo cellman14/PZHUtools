@@ -10,10 +10,13 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
+from unittest.mock import patch
+
 from Capabilities.Accounts.Capability import PROVIDER_SOURCES, Accounts  # noqa: E402
 from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
 from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Kernel.exceptions import AuthRequired  # noqa: E402
 
 
 class AccountsCapabilityTest(unittest.TestCase):
@@ -56,6 +59,19 @@ class AccountsCapabilityTest(unittest.TestCase):
         self.vault.write_payload(slot("wecom", "token"), {"access_token": "  "})
         self.assertEqual(self.accounts.status("chaoxing"), "expired")
         self.assertEqual(self.accounts.status("zx"), "expired")
+
+    def test_status_expired_after_upstream_rejects_saved_session(self):
+        self.vault.write_payload(slot("wecom", "token"), {"access_token": "abc"})
+        provider = self.manager.provider("wecom")
+        with patch.object(provider, "refresh", side_effect=AuthRequired("会话失效")):
+            with self.assertRaises(AuthRequired):
+                self.manager.refresh("wecom")
+        self.assertEqual(self.accounts.status("zx"), "expired")
+        with patch.object(
+            provider, "refresh", return_value={"ok": True, "token_saved": True}
+        ):
+            self.manager.refresh("wecom")
+        self.assertEqual(self.accounts.status("zx"), "logged_in")
 
     def test_unknown_provider_raises(self):
         with self.assertRaises(ValueError) as ctx:

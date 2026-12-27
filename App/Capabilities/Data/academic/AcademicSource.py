@@ -12,7 +12,7 @@ from typing import Callable, TypeVar
 from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Accounts.storage.Vault import Vault
 from Kernel.exceptions import AuthRequired, ConfigError
-from Capabilities.Data.base import SourceFacade, raise_auth, raise_upstream
+from Capabilities.Data.base import SourceFacade, raise_expired, raise_upstream
 from Adapters.jwci.Src.Boot.JwciBoot import (
     JwciAuthError,
     JwciClient,
@@ -32,8 +32,19 @@ class AcademicSource(SourceFacade):
     login_slot = _COOKIES
 
     def __init__(self, vault: Vault, *, accounts=None) -> None:
-        super().__init__(vault)
-        self._accounts = accounts
+        super().__init__(vault, accounts=accounts)
+
+    def check(self) -> None:
+        """在线校验教务会话；过期抛 ``AuthExpired``，网络故障抛 ``UpstreamError``。"""
+        try:
+            session = load_session_from_cookie_json(self._vault.slot_path(_COOKIES))
+            JwciClient(session).check_session()
+        except JwciAuthError as exc:
+            self._mark_expired(type(exc).__name__)
+            raise_expired("教务系统", exc)
+        except JwciError as exc:
+            raise_upstream("教务系统", exc)
+        self._mark_active()
 
     def _renew(self) -> bool:
         """请 Accounts 用已保存账密续期；没有账密或续期失败时返回 ``False``。"""
@@ -52,14 +63,17 @@ class AcademicSource(SourceFacade):
                 session = load_session_from_cookie_json(self._vault.slot_path(_COOKIES))
                 return fn(JwciClient(session))
             except JwciAuthError as exc:
+                self._mark_expired(type(exc).__name__)
                 if attempt == 1 and self._renew():
+                    self._mark_active()
                     continue
-                raise_auth("教务系统", exc)
+                raise_expired("教务系统", exc)
             except JwciError as exc:
                 raise_upstream("教务系统", exc)
             except Exception as exc:  # noqa: BLE001 - 解析等未归类失败按上游异常处理
                 raise_upstream("教务系统", exc)
-        raise_auth("教务系统", JwciAuthError("教务会话已过期"))
+        self._mark_expired("JwciAuthError")
+        raise_expired("教务系统", JwciAuthError("教务会话已过期"))
 
     def fetch_schedule(self, semester: str) -> dict:
         """返回 ``{"semester", "theory": [...], "experimental": [...]}``（原始行）。"""
@@ -67,6 +81,7 @@ class AcademicSource(SourceFacade):
         if not semester:
             raise ConfigError("请先指定教务学期（形如 2025-2026-1）")
         if not self._vault.exists(_COOKIES):
+            self._mark_active()
             raise AuthRequired("教务系统尚未登录，请先在连接管理页完成教务登录")
         theory, experimental = self._client_call(lambda client: (
             client.fetch_theory_schedule(semester) or [],
@@ -84,6 +99,7 @@ class AcademicSource(SourceFacade):
         if not semester:
             raise ConfigError("请先指定教务学期（形如 2025-2026-1）")
         if not self._vault.exists(_COOKIES):
+            self._mark_active()
             raise AuthRequired("教务系统尚未登录，请先在连接管理页完成教务登录")
         rows = self._client_call(lambda client: client.fetch_exam_schedule(semester))
         return {"semester": semester, "exams": [asdict(row) for row in rows]}

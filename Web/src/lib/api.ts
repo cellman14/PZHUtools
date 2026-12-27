@@ -13,11 +13,39 @@ export interface ProviderInfo {
   auth: string;
 }
 
+export interface RefreshTargetState {
+  last_success: string | null;
+  last_error: string | null;
+  failures: number;
+  next_auto_in: number;
+}
+
+export interface RefreshState {
+  running: boolean;
+  active: string | null;
+  pending: string[];
+  targets: Record<string, RefreshTargetState>;
+}
+
+export interface ExpiryInfo {
+  at: string;
+  reason: string;
+}
+
+export interface AuthProbeState {
+  running: boolean;
+  last_run: string | null;
+  sources: Record<string, { state: string; error: string | null; checked_at: string | null }>;
+}
+
 export interface Status {
   accounts: Record<string, AccountStatus>;
   providers: ProviderInfo[];
+  expiry?: Record<string, ExpiryInfo | null>;
+  auth_probe?: AuthProbeState | null;
   tools: number;
   migration: { schema_version: number; legacy_import_at: string | null };
+  refresh?: RefreshState | null;
 }
 
 export interface Health {
@@ -115,10 +143,15 @@ export interface StudyCandidate {
   task_total: number;
   task_done: number;
   task_percent: number;
+  task_rank: number | null;
+  class_size: number | null;
   sign_total: number;
   sign_attended: number;
+  sign_percent: number;
   work_total: number;
   work_done: number;
+  work_score: number | null;
+  in_term: boolean;
   level: 'L1';
 }
 
@@ -221,6 +254,10 @@ export interface News {
   published_at: string | null;
   department: string | null;
   summary: string;
+  content_text: string;
+  attachments: Array<{ name: string; url: string; ext: string }>;
+  images: string[];
+  pdf_url: string;
   level: 'L0' | 'L1' | 'L2';
 }
 
@@ -453,3 +490,42 @@ export const api = {
   disableTool: (toolId: string): Promise<{ id: string; enabled: boolean }> =>
     post<{ id: string; enabled: boolean }>(`/api/tools/${toolId.split('/').map(encodeURIComponent).join('/')}/disable`),
 };
+
+/** 轮询后台刷新器，直到指定目标不再处于排队或执行中，再调用 `onDone`。
+ *  只用于让手动刷新后的界面重读新快照；超时、刷新器缺席或查询失败时也会回调。 */
+export function waitRefreshDone(targets: string[], onDone: () => void): void {
+  let polls = 0;
+  let quiet = 0;
+  const tick = async (): Promise<void> => {
+    polls += 1;
+    if (polls > 90) {
+      onDone();
+      return;
+    }
+    let refresh: RefreshState | null | undefined;
+    try {
+      refresh = (await api.status()).refresh;
+    } catch (err) {
+      onDone();
+      return;
+    }
+    if (!refresh || !refresh.running) {
+      onDone();
+      return;
+    }
+    const pending = refresh.pending ?? [];
+    const busey = targets.includes(refresh.active ?? '')
+      || pending.some((name) => targets.includes(name));
+    if (busey) {
+      quiet = 0;
+    } else {
+      quiet += 1;
+      if (quiet >= 2) {
+        onDone();
+        return;
+      }
+    }
+    window.setTimeout(() => void tick(), 700);
+  };
+  window.setTimeout(() => void tick(), 400);
+}

@@ -14,7 +14,7 @@
   import StudyPage from './pages/Study.svelte';
   import SettingsPage from './pages/Settings.svelte';
   import {
-    api, messageOf,
+    api, messageOf, waitRefreshDone,
     type Course, type Message, type News, type RefreshResult, type Schedule, type Status, type Todo, type ToolRecord,
   } from './lib/api';
   import {
@@ -73,6 +73,7 @@
   let error = '';
   let lastSync: Date | null = null;
   let read: Record<string, boolean> = readMap('pz.read');
+  let hiddenTodos: Record<string, boolean> = readMap('pz.hiddenTodos');
   let toasts: Array<{ id: number; text: string; undo?: () => void }> = [];
   let paletteOpen = false;
   let paletteQuery = '';
@@ -89,8 +90,18 @@
   $: communityVisible = entriesInGroup(grouped.inline, 'community').length > 0;
   $: messagesView = messages.map((m) => (m.unread && read[m.id] ? { ...m, unread: false } : m));
   $: unreadCount = messagesView.filter((m) => m.unread).length;
-  $: openTodos = todos;
+  $: visibleTodos = todos.filter((todo) => !hiddenTodos[todo.id]);
+  $: hiddenTodoList = todos.filter((todo) => hiddenTodos[todo.id]);
+  $: openTodos = visibleTodos;
   $: paletteItems = buildPalette(paletteQuery, courses, tools);
+  $: expiredProviders = status
+    ? (status.providers ?? []).filter((p) => status.accounts[p.id] === 'expired').map((p) => p.label)
+    : [];
+  $: refreshFailures = status?.refresh?.targets
+    ? Object.entries(status.refresh.targets)
+        .filter(([, state]) => state.failures > 0 && state.last_error)
+        .map(([name, state]) => `${name}(${state.last_error})`)
+    : [];
   $: dark = mode === 'dark' || (mode === 'system' && systemDark);
   $: applyTheme(mode, pack, dark);
   $: paletteQuery, (paletteIndex = 0);
@@ -170,6 +181,24 @@
     read = next;
     writeMap('pz.read', read);
     notify('全部标为已读');
+  }
+
+  function hideTodo(id: string): void {
+    const todo = todos.find((item) => item.id === id);
+    if (!todo || hiddenTodos[id]) return;
+    hiddenTodos = { ...hiddenTodos, [id]: true };
+    writeMap('pz.hiddenTodos', hiddenTodos);
+    const short = todo.title.length > 16 ? `${todo.title.slice(0, 16)}…` : todo.title;
+    notify(`已屏蔽「${short}」`, () => restoreTodo(id));
+  }
+
+  function restoreTodo(id: string): void {
+    if (!hiddenTodos[id]) return;
+    const next = { ...hiddenTodos };
+    delete next[id];
+    hiddenTodos = next;
+    writeMap('pz.hiddenTodos', next);
+    notify('已恢复显示该作业');
   }
 
   function buildPalette(query: string, courseList: Course[], toolList: ToolRecord[]): Array<{ label: string; hint: string; icon: string; act: () => void }> {
@@ -278,6 +307,15 @@
     loading = false;
   }
 
+  async function pollStatus(): Promise<void> {
+    if (demo || document.hidden) return;
+    try {
+      status = await api.status();
+    } catch (err) {
+      // 轮询失败保留上次状态，不把整个界面打成「未连接」。
+    }
+  }
+
   async function refreshTools(): Promise<void> {
     if (demo) {
       tools = demoTools;
@@ -297,7 +335,7 @@
     }
     const result = await api.refreshData(targets, force);
     if (result.started) {
-      window.setTimeout(() => void load(), 2000);
+      waitRefreshDone(result.targets, () => { void load(); });
     }
     return result;
   }
@@ -325,12 +363,17 @@
     if (hash) go(resolveHash(hash));
     else go('today');
     void load();
+    const statusTimer = window.setInterval(() => { void pollStatus(); }, 30000);
+    const onVisible = () => { if (!document.hidden) void pollStatus(); };
+    document.addEventListener('visibilitychange', onVisible);
     const media = matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => (systemDark = media.matches);
     media.addEventListener('change', onChange);
     window.addEventListener('hashchange', onHash);
     window.addEventListener('keydown', onKeydown);
     return () => {
+      window.clearInterval(statusTimer);
+      document.removeEventListener('visibilitychange', onVisible);
       media.removeEventListener('change', onChange);
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('keydown', onKeydown);
@@ -406,12 +449,6 @@
         <Icon name="settings" />设置
       </button>
     </nav>
-    <div class="sidebar-foot">
-      <div class="sync-card">
-        <div class="sync-line"><span class="dot"></span>{error ? '未连接' : loading ? '同步中' : '已同步'}</div>
-        <small>{error ? '请检查本机服务' : lastSync ? `最近同步 ${formatClock(lastSync)} · 本机数据` : '本机数据 · 不上传云端'}</small>
-      </div>
-    </div>
   </aside>
 
   <div class="main">
@@ -437,7 +474,9 @@
         <Icon name="search" small /><span>搜索课程、待办、工具</span><kbd>Ctrl K</kbd>
       </button>
       <div class="top-actions">
-        <span class="sync-pill"><span class="dot"></span>{error ? '未连接' : loading ? '同步中' : lastSync ? `已同步 ${formatClock(lastSync)}` : '未同步'}</span>
+        <button class="sync-pill" class:bad={expiredProviders.length > 0} title={expiredProviders.length ? '登录已失效，点击前往账号设置' : '同步状态'} on:click={() => expiredProviders.length ? go('settings') : undefined}>
+          <span class="dot"></span>{expiredProviders.length ? '登录失效' : error ? '未连接' : loading ? '同步中' : lastSync ? `已同步 ${formatClock(lastSync)}` : '未同步'}
+        </button>
         <button class="icon-btn" aria-label="切换深色模式" on:click={() => setMode(dark ? 'light' : 'dark')}>
           <Icon name={dark ? 'today' : 'moon'} />
         </button>
@@ -448,16 +487,32 @@
 
     <main class="view" id="view">
       {#if error}<div class="note-card" style="margin-bottom:16px">{error}</div>{/if}
+      {#if expiredProviders.length}
+        <div class="auth-alert" role="alert">
+          <Icon name="bell" small />
+          <span>登录已失效：<strong>{expiredProviders.join('、')}</strong>，后台同步已暂停。请刷新登录态或重新登录，以免漏收消息。</span>
+          <button class="link" on:click={() => go('settings')}>去处理</button>
+        </div>
+      {:else if refreshFailures.length}
+        <div class="auth-alert warn" role="status">
+          <Icon name="bell" small />
+          <span>后台同步失败：{refreshFailures.join('、')}。旧快照仍可查看，稍后会自动重试。</span>
+          <button class="link" on:click={() => go('settings')}>查看状态</button>
+        </div>
+      {/if}
       {#if page === 'today'}
         <Today
-          {todos} messages={messagesView} {news} {schedule} {status} {lastSync} {tools}
+          todos={visibleTodos} messages={messagesView} {news} {schedule} {status} {lastSync} {tools}
           demoMode={demo}
           onGo={go} onNotify={notify} onRefresh={refreshToday}
         />
       {:else if page === 'schedule'}
         <SchedulePage {schedule} {courses} onNotify={notify} onRefresh={refreshSchedule} />
       {:else if page === 'tasks'}
-        <TasksPage {todos} onNotify={notify} {lastSync} onRefresh={refreshTodos} />
+        <TasksPage
+          todos={visibleTodos} hiddenTodos={hiddenTodoList} onNotify={notify} {lastSync} onRefresh={refreshTodos}
+          onHideTodo={hideTodo} onRestoreTodo={restoreTodo}
+        />
       {:else if page === 'messages'}
         <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} />
       {:else if page === 'links'}

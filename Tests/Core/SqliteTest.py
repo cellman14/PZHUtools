@@ -75,9 +75,9 @@ class FreshDatabaseTest(DbCase):
         result = self.migrate(timestamp="2026-12-07T18:00:00+08:00")
         self.assertEqual(result.from_version, 0)
         self.assertEqual(result.to_version, Schema.SCHEMA_VERSION)
-        self.assertEqual(result.applied, (1, 2, 3, 4))
+        self.assertEqual(result.applied, (1, 2, 3, 4, 5))
         self.assertIsNone(result.backup_path)  # 空库没有可丢的数据，不备份
-        self.assertEqual(self.meta("schema_version"), "4")
+        self.assertEqual(self.meta("schema_version"), "5")
         self.assertEqual(self.meta("created_at"), "2026-12-07T18:00:00+08:00")
 
     def test_all_design_tables_exist(self):
@@ -95,6 +95,14 @@ class FreshDatabaseTest(DbCase):
             for row in self.rows("SELECT name FROM sqlite_master WHERE type = 'index'")
         }
         self.assertTrue(DESIGN_INDEXES.issubset(names), names)
+
+    def test_news_detail_columns_exist(self):
+        self.migrate()
+        columns = {row["name"] for row in self.rows("PRAGMA table_info(news)")}
+        self.assertTrue(
+            {"content_text", "attachments", "images", "pdf_url"}.issubset(columns),
+            columns,
+        )
 
     def test_identity_columns_are_unique(self):
         self.migrate()
@@ -259,6 +267,32 @@ class BackupRestoreTest(DbCase):
         self.assertTrue(result.backup_path.is_file())
         self.assertIn("pre-migrate-v1", result.backup_path.name)
         self.assertEqual(self.meta("schema_version"), "2")
+
+    def test_v5_upgrade_keeps_news_and_adds_empty_details(self):
+        with mock.patch.object(
+            Schema, "MIGRATIONS", (Schema.V1, Schema.V2, Schema.V3, Schema.V4)
+        ), mock.patch.object(Schema, "SCHEMA_VERSION", 4):
+            self.migrate()
+        conn = Sqlite.connect(self.db)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute(
+                    "INSERT INTO news (id, channel, native_id, title, url, fetched_at)"
+                    " VALUES ('board:1', 'board', '1', '合成公告',"
+                    " 'https://example.test/news/1', 'now')"
+                )
+        finally:
+            conn.close()
+
+        result = self.migrate()
+
+        self.assertEqual(result.applied, (5,))
+        row = self.rows("SELECT * FROM news")[0]
+        self.assertEqual(row["title"], "合成公告")
+        self.assertEqual(row["content_text"], "")
+        self.assertEqual(row["attachments"], "[]")
+        self.assertEqual(row["images"], "[]")
+        self.assertEqual(row["pdf_url"], "")
 
     def test_failed_upgrade_restores_previous_state(self):
         self._seed_v1()

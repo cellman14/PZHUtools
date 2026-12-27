@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import tempfile
@@ -16,7 +17,10 @@ APP = Path(__file__).resolve().parents[2] / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
+from Capabilities.Data.Archive import Archive  # noqa: E402
 from Capabilities.Data.Capability import Data  # noqa: E402
+from Capabilities.Data.RefreshStore import RefreshStore  # noqa: E402
+from Capabilities.Data.SnapshotStore import SnapshotStore  # noqa: E402
 from Capabilities.Data.StudyService import StudyService  # noqa: E402
 from Capabilities.Data.StudyStore import StudyStore  # noqa: E402
 from Capabilities.Data.StudyWorker import StudyWorker  # noqa: E402
@@ -110,6 +114,14 @@ class FakeSource:
                 "sign_records": [sign_record()]}
 
 
+class FakeAcademic:
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    def fetch_schedule(self, semester: str) -> dict:
+        return {"semester": semester, "theory": list(self.rows), "experimental": []}
+
+
 class StudyCapabilityTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -118,9 +130,20 @@ class StudyCapabilityTest(unittest.TestCase):
         Sqlite.migrate(self.db)
         self.source = FakeSource()
         self.store = StudyStore(self.db)
-        sources = SimpleNamespace(xuexitong=self.source, academic=None, wecom=None)
-        self.data = Data(sources, study_store=self.store)
-        self.service = StudyService(self.data, sources, self.store)
+        self.refresh_store = RefreshStore(self.db)
+        self.refresh_store.save_schedule({
+            "semester": "2026-2027-1",
+            "week1_monday": "2026-09-07",
+            "rows": [],
+        })
+        self.sources = SimpleNamespace(xuexitong=self.source, academic=None, wecom=None)
+        self.data = Data(
+            self.sources,
+            Archive(self.db),
+            snapshot=SnapshotStore(self.db),
+            study_store=self.store,
+        )
+        self.service = StudyService(self.data, self.sources, self.store)
 
     def test_overview_is_empty_before_selection(self):
         self.store.replace([summary("c1", "课程一")])
@@ -230,6 +253,117 @@ class StudyCapabilityTest(unittest.TestCase):
         _, rows = self.store.load()
         row = next(item for item in rows if item["course_id"] == "c3")
         self.assertTrue(row["ended"])
+
+    def test_no_task_course_is_not_completed(self):
+        row = summary("c9", "活动课程")
+        row.update({"task_total": 0, "task_done": 0, "task_percent": 0.0,
+                    "sign_total": 5, "sign_attended": 5, "work_total": 2, "work_done": 2})
+        self.store.replace([row])
+        item = next(c for c in self.service.candidates() if c.course_id == "c9")
+        self.assertEqual(item.status, "active")
+
+    def test_in_term_matches_timetable(self):
+        self.refresh_store.save_schedule({
+            "semester": "2026-2027-1",
+            "week1_monday": "2026-09-07",
+            "rows": [{
+                "week": 14, "day_index": 2, "date": "2026-12-08",
+                "time": "10:00-11:40", "period": "1-2",
+                "title": "课程一", "location": "A101",
+            }],
+        })
+        self.service.scan_all()
+        rows = {item.course_id: item for item in self.service.candidates()}
+        self.assertTrue(rows["c1"].in_term)
+        self.assertFalse(rows["c2"].in_term)
+
+    def test_in_term_matches_course_name_variants(self):
+        source = FakeSource()
+        source.rows = [summary("c1", "形势政策2025-2026-1")]
+        source.course_rows = [SimpleNamespace(
+            course_id="c1", class_id="class-c1", name="形势政策2025-2026-1",
+            teacher="", state=0,
+        )]
+        sources = SimpleNamespace(xuexitong=source, academic=None, wecom=None)
+        data = Data(
+            sources, Archive(self.db),
+            snapshot=SnapshotStore(self.db), study_store=self.store,
+        )
+        service = StudyService(data, sources, self.store)
+        self.refresh_store.save_schedule({
+            "semester": "2026-2027-1",
+            "week1_monday": "2026-09-07",
+            "rows": [{
+                "week": 14, "day_index": 2, "date": "2026-12-08",
+                "time": "10:00-11:40", "period": "1-2",
+                "title": "形势与政策", "location": "A101",
+            }],
+        })
+        service.scan_all()
+        item = next(c for c in service.candidates() if c.course_id == "c1")
+        self.assertTrue(item.in_term)
+
+    def test_candidates_fallback_teacher_uses_course_snapshot(self):
+        self.store.replace([summary("c1", "形势政策2025-2026-1")])
+        self.store.set_meta("study_timetable", json.dumps([{
+            "date": "2026-12-08", "time": "10:00-11:40",
+            "course": "完全不同的课程名", "teacher": "王老师",
+        }], ensure_ascii=False))
+        course = SimpleNamespace(id="chaoxing:course:c1:class-c1", teacher="王老师")
+        with patch.object(self.data, "courses", return_value=[course]):
+            item = next(c for c in self.service.candidates() if c.course_id == "c1")
+        self.assertEqual(item.teacher, "王老师")
+        self.assertTrue(item.in_term)
+
+    def test_sign_timing_matches_name_variant(self):
+        source = FakeSource()
+        source.rows = [summary("c1", "形势政策2025-2026-1")]
+        source.course_rows = [SimpleNamespace(
+            course_id="c1", class_id="class-c1", name="形势政策2025-2026-1",
+            teacher="", state=0,
+        )]
+        academic = FakeAcademic()
+        academic.rows = [{
+            "course": "形势与政策", "teacher": "",
+            "day_index": 2, "time": "10:00-11:40", "weeks": "14",
+        }]
+        sources = SimpleNamespace(xuexitong=source, academic=academic, wecom=None)
+        data = Data(
+            sources, Archive(self.db),
+            snapshot=SnapshotStore(self.db), study_store=self.store,
+        )
+        service = StudyService(data, sources, self.store)
+        service.scan_all()
+        self.store.save_detail(
+            "c1", [{**sign_record(), "started_at": "2026-12-08 10:10:00"}], []
+        )
+        detail = data.study_detail("c1")
+        self.assertEqual(detail.sign_records[0].timing_phase, "课中")
+        self.assertEqual(detail.sign_records[0].timing_minutes, 10)
+
+    def test_sign_timing_matches_by_teacher(self):
+        source = FakeSource()
+        source.rows = [summary("c1", "机器学习方法")]
+        source.course_rows = [SimpleNamespace(
+            course_id="c1", class_id="class-c1", name="机器学习方法",
+            teacher="王老师", state=0,
+        )]
+        academic = FakeAcademic()
+        academic.rows = [{
+            "course": "实用机器学习", "teacher": "王老师",
+            "day_index": 2, "time": "10:00-11:40", "weeks": "14",
+        }]
+        sources = SimpleNamespace(xuexitong=source, academic=academic, wecom=None)
+        data = Data(
+            sources, Archive(self.db),
+            snapshot=SnapshotStore(self.db), study_store=self.store,
+        )
+        service = StudyService(data, sources, self.store)
+        service.scan_all()
+        self.store.save_detail("c1", [{**sign_record(), "started_at": "2026-12-08 10:10:00"}], [])
+        detail = data.study_detail("c1")
+        self.assertEqual(detail.sign_records[0].timing_phase, "课中")
+        self.assertEqual(detail.sign_records[0].timing_minutes, 10)
 
     def test_unknown_course_raises_value_error(self):
         with self.assertRaises(ValueError):

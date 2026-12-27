@@ -7,6 +7,7 @@ import threading
 
 from Adapters.zx.Src.Boot.ZxBoot import (
     ZxLoginError,
+    ZxSessionExpired,
     complete_login,
     poll_qr_login_once,
     prepare_qr_login,
@@ -107,15 +108,18 @@ class WecomProvider(AccountProvider):
     def refresh(self) -> dict:
         """用 vault 中的登录 Cookie 经门户 SSO 免扫码换发 token。
 
-        Cookie 失效或链路失败时抛 ``AuthRequired``（需要重新扫码）。
+        保存的 Cookie 缺失或已被上游拒绝时抛 ``AuthRequired``（需要重新扫码）；
+        网络、Cookie 读取或写盘等上游故障抛 ``UpstreamError``。
         """
         try:
             result = refresh_login(
                 cookies_path=self.vault.slot_path(_COOKIES),
                 token_path=self.vault.slot_path(_TOKEN),
             )
-        except ZxLoginError as exc:
+        except ZxSessionExpired as exc:
             raise AuthRequired(str(exc)) from exc
+        except ZxLoginError as exc:
+            raise UpstreamError(str(exc)) from exc
         return {
             "ok": True,
             "token_saved": bool(result.get("token_saved")),

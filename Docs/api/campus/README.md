@@ -52,7 +52,9 @@ SQLite 快照，内置工具 `news` 只经 `ctx.data.news()` 读取。
 | `ok` | 3 | 正常文本正文 |
 
 去重键为 `(site, channel, native_id)`；`partial` 不会覆盖已有正文。数据落在
-SQLite 的 `news` 表（`data/pzhutools.db`，可重建）。
+SQLite 的 `news` 表（`data/pzhutools.db`，可重建），详情正文、附件、图片与 PDF
+链接写在同一行的 `content_text` / `attachments` / `images` / `pdf_url` 列；
+宿主刷新时按列表条目补抓详情，学生社区列表已有摘要，不逐条抓详情。
 
 ## 能力与边界
 

@@ -15,6 +15,7 @@ from Adapters.zx.client import (
 )
 from Adapters.zx.qr_login import (
     ZxLoginError,
+    ZxSessionExpired,
     complete_login,
     poll_qr_login_once,
     prepare_qr_login,
@@ -33,6 +34,7 @@ __all__ = [
     "ZxAuthError",
     "ZxLoginError",
     "ZxScheduleError",
+    "ZxSessionExpired",
     "clear_cache",
     "complete_login",
     "current_semester",

@@ -30,6 +30,7 @@ DEVICES_KEY = "pzhutools_devices"
 DB_PATH_KEY = "pzhutools_db_path"
 STUDY_WORKER_KEY = "pzhutools_study_worker"
 REFRESH_WORKER_KEY = "pzhutools_refresh_worker"
+AUTH_PROBE_KEY = "pzhutools_auth_probe"
 
 #: 设计文档第 6.3 节的错误码 → HTTP 状态。
 ERROR_STATUS: dict[str, int] = {

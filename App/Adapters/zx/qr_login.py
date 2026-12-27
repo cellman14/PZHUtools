@@ -40,6 +40,10 @@ class ZxLoginError(RuntimeError):
     """企业微信扫码或学校登录失败。"""
 
 
+class ZxSessionExpired(ZxLoginError):
+    """已保存的智行 Cookie 被上游拒绝，需要重新扫码登录。"""
+
+
 STATUS_URL = (
     "https://login.work.weixin.qq.com/wwlogin/monoApi/sso/login/getWebQrCodeStatus"
 )
@@ -247,7 +251,7 @@ def refresh_login(
     """
     cookies = _load_cookies(Path(cookies_path))
     if not _has_auth_cookie(cookies):
-        raise ZxLoginError("登录 Cookie 中没有 ASPXAUTH，请扫码更新。")
+        raise ZxSessionExpired("登录 Cookie 中没有 ASPXAUTH，请扫码更新。")
 
     session = requests.Session()
     session.headers.update(
@@ -271,10 +275,10 @@ def refresh_login(
         raise ZxLoginError(f"SSO 刷新请求失败：{exc}") from exc
     location = response.headers.get("Location", "")
     if response.status_code not in (301, 302, 303, 307) or "SsoUrl" not in location:
-        raise ZxLoginError("登录会话已失效，无法免扫码刷新，请扫码更新。")
+        raise ZxSessionExpired("登录会话已失效，无法免扫码刷新，请扫码更新。")
     user_info = _user_info_of(location)
     if not user_info or "@userInfo" in user_info:
-        raise ZxLoginError("SSO 网关没有识别当前登录身份，请扫码更新。")
+        raise ZxSessionExpired("SSO 网关没有识别当前登录身份，请扫码更新。")
 
     fresh = requests.Session()
     fresh.headers.update(
@@ -290,7 +294,7 @@ def refresh_login(
         page = _open_schedule_page(fresh)
         token = _first_valid_token(page.text)
     if not token:
-        raise ZxLoginError("SSO 换发完成但页面中没有 accessToken，请扫码更新。")
+        raise ZxSessionExpired("SSO 换发完成但页面中没有 accessToken，请扫码更新。")
     _save_token(token, Path(token_path), source="wecom_sso_refresh")
 
     fresh_cookies = _pzhu_cookies(fresh)
@@ -353,7 +357,7 @@ def _load_cookies(path: Path) -> list[dict]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise ZxLoginError("还没有保存过登录 Cookie，请先扫码更新。") from exc
+        raise ZxSessionExpired("还没有保存过登录 Cookie，请先扫码更新。") from exc
     except (OSError, ValueError) as exc:
         raise ZxLoginError(f"登录 Cookie 读取失败：{exc}") from exc
     details = payload.get("cookie_details") if isinstance(payload, dict) else None
@@ -369,7 +373,7 @@ def _load_cookies(path: Path) -> list[dict]:
             {"name": name, "value": value, "domain": "zx.pzhu.cn", "path": "/"}
             for name, value in simple.items()
         ]
-    raise ZxLoginError("登录 Cookie 文件格式异常，请重新扫码。")
+    raise ZxSessionExpired("登录 Cookie 文件格式异常，请重新扫码。")
 
 
 def _extract_nuxt(html: str) -> dict:
@@ -573,13 +577,13 @@ def _open_schedule_page(session: requests.Session) -> requests.Response:
     if response.status_code != 200:
         raise ZxLoginError(f"课表页返回 HTTP {response.status_code}（{final_url}）")
     if not (final_host == "zx.pzhu.cn" or final_host.endswith(".pzhu.cn")):
-        raise ZxLoginError(
+        raise ZxSessionExpired(
             f"登录后跳转到了校外页面（{final_url}），Cookie 可能无效，请重新扫码。"
         )
     if "/Login/" in (urlsplit(final_url).path or "/") or "WeiXinLogin" in final_url:
-        raise ZxLoginError("登录后仍被重定向到登录页，Cookie 可能无效，请重新扫码。")
+        raise ZxSessionExpired("登录后仍被重定向到登录页，Cookie 可能无效，请重新扫码。")
     if "请在企业微信中打开" in response.text:
-        raise ZxLoginError("课表页要求在企业微信中打开，请重新扫码。")
+        raise ZxSessionExpired("课表页要求在企业微信中打开，请重新扫码。")
     match = re.search(r"<title[^>]*>(.*?)</title>", response.text, re.S | re.I)
     title = re.sub(r"\s+", " ", match.group(1)).strip() if match else ""
     if "error" in title.lower() or "404" in title:

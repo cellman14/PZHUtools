@@ -1,6 +1,7 @@
 """存活与总览路由：``/api/health`` 与 ``/api/status``。
 
-只返回登录状态、工具数和迁移标记，不返回凭据、Cookie 或任何 L1 正文。
+只返回登录状态、工具数、迁移标记与后台刷新器队列状态，不返回凭据、Cookie
+或任何 L1 正文。
 """
 from __future__ import annotations
 
@@ -10,9 +11,10 @@ from pathlib import Path
 from flask import Blueprint
 
 from Models import to_dict
+from Capabilities.Accounts.Capability import PROVIDER_SOURCES
 from Shell.Http import (
-    CAPABILITIES_KEY, DB_PATH_KEY, TOOLS_KEY,
-    extension, ok_response, optional_extension,
+    ACCOUNTS_KEY, AUTH_PROBE_KEY, CAPABILITIES_KEY, DB_PATH_KEY,
+    REFRESH_WORKER_KEY, TOOLS_KEY, extension, ok_response, optional_extension,
 )
 
 APP_VERSION = "0.6.0"
@@ -53,7 +55,7 @@ def build_blueprint() -> Blueprint:
 
     @bp.get("/api/status")
     def status():
-        """登录状态、工具数与迁移状态；不含凭据与 L1 正文。"""
+        """登录状态、工具数、迁移状态与后台刷新器队列；不含凭据与 L1 正文。"""
         capabilities = extension(CAPABILITIES_KEY)
         providers = [to_dict(provider) for provider in capabilities.accounts.providers()]
         states = {
@@ -61,12 +63,22 @@ def build_blueprint() -> Blueprint:
         }
         tools = optional_extension(TOOLS_KEY)
         tools_report = tools.report() if tools is not None else []
+        refresh = optional_extension(REFRESH_WORKER_KEY)
+        probe = optional_extension(AUTH_PROBE_KEY)
+        manager = extension(ACCOUNTS_KEY)
+        expiry = {
+            info["id"]: manager.expiry_info(PROVIDER_SOURCES[info["id"]])
+            for info in providers
+        }
         db_path = Path(extension(DB_PATH_KEY))
         return ok_response({
             "accounts": states,
             "providers": providers,
+            "expiry": expiry,
+            "auth_probe": probe.status() if probe is not None else None,
             "tools": len(tools_report),
             "migration": _migration_state(db_path),
+            "refresh": refresh.status() if refresh is not None else None,
         })
 
     return bp

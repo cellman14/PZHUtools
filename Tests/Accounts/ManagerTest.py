@@ -14,6 +14,7 @@ for path in (APP,):
 from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
 from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
+from Kernel.exceptions import AuthRequired  # noqa: E402
 
 
 class AccountManagerTest(unittest.TestCase):
@@ -94,6 +95,57 @@ class AccountManagerTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         refresh.assert_called_once_with()
         self.assertEqual(calls, ["wecom"])
+        self.assertFalse(self.manager.is_expired("wecom"))
+
+    def test_refresh_auth_failure_marks_expired_until_login_succeeds(self):
+        self.vault.write_payload(slot("wecom", "token"), {"access_token": "synthetic"})
+        provider = self.manager.provider("wecom")
+        with patch.object(
+            provider, "refresh", side_effect=AuthRequired("登录会话已失效")
+        ):
+            with self.assertRaises(AuthRequired):
+                self.manager.refresh("wecom")
+        self.assertTrue(self.manager.is_expired("wecom"))
+        with patch.object(
+            provider, "poll", return_value={"ok": True, "done": True, "token_saved": True}
+        ):
+            self.manager.poll("wecom", "token-1")
+        self.assertFalse(self.manager.is_expired("wecom"))
+
+    def test_expiry_survives_restart_and_clears_on_new_credentials(self):
+        token = slot("wecom", "token")
+        self.vault.write_payload(token, {
+            "access_token": "synthetic-old",
+            "saved_time": "2026-12-26T10:00:00+08:00",
+        })
+        self.manager.mark_expired("wecom", reason="ZxAuthError")
+        info = self.manager.expiry_info("wecom")
+        self.assertEqual(info["reason"], "ZxAuthError")
+        self.assertTrue(info["at"])
+
+        restarted = AccountManager(self.vault)
+        self.addCleanup(restarted.close)
+        self.assertTrue(restarted.is_expired("wecom"))
+        self.assertEqual(restarted.expiry_info("wecom")["reason"], "ZxAuthError")
+
+        # 用户重新登录后凭据保存时间变化，旧失效标记自动作废。
+        self.vault.write_payload(token, {
+            "access_token": "synthetic-new",
+            "saved_time": "2026-12-27T10:00:00+08:00",
+        })
+        fresh = AccountManager(self.vault)
+        self.addCleanup(fresh.close)
+        self.assertFalse(fresh.is_expired("wecom"))
+
+    def test_mark_expired_without_credentials_is_ignored(self):
+        self.manager.mark_expired("wecom", reason="ZxAuthError")
+        self.assertFalse(self.manager.is_expired("wecom"))
+        self.assertIsNone(self.manager.expiry_info("wecom"))
+
+    def test_logout_clears_expired_mark(self):
+        self.manager.mark_expired("wecom")
+        self.manager.logout("wecom")
+        self.assertFalse(self.manager.is_expired("wecom"))
 
     def test_listener_exception_does_not_break_login(self):
         def boom(source, result):

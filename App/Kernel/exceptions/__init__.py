@@ -28,6 +28,13 @@ class AuthRequired(AppError):
     code = "auth_required"
 
 
+class AuthExpired(AuthRequired):
+    """已保存的凭据被上游明确拒绝：区别于「还没登录」，后台刷新不能当作成功跳过。"""
+
+    status = 401
+    code = "auth_required"
+
+
 class UpstreamError(AppError):
     """上游站点/接口失败：网络、改版、限流或返回不可解析。"""
 
@@ -58,6 +65,7 @@ class MigrationError(AppError):
 
 __all__ = [
     "AppError",
+    "AuthExpired",
     "AuthRequired",
     "CaptchaRequired",
     "UpstreamError",

@@ -6,7 +6,7 @@
   import { demoCountdownCard } from '../lib/demo';
   import {
     addDays, currentWeek, dateKey, dueBucket, formatDue, formatMoment, formatStamp,
-    minutesOf, parseTime, todayKey,
+    minutesOf, parseTime, safeUrl, todayKey,
   } from '../lib/format';
 
   export let todos: Todo[] = [];
@@ -100,9 +100,9 @@
     return [info.teacher, event.room].filter(Boolean).join(' · ') || '地点待定';
   }
 
-  async function syncCards(list: ToolRecord[]): Promise<void> {
+  async function syncCards(list: ToolRecord[], force = false): Promise<void> {
     const key = list.map((tool) => tool.id).join('|');
-    if (cardsBusy || key === cardsKey) return;
+    if (cardsBusy || (!force && key === cardsKey)) return;
     if (list.length === 0) {
       cards = [];
       cardsKey = '';
@@ -128,6 +128,16 @@
       cardsKey = key;
     } finally {
       cardsBusy = false;
+    }
+  }
+
+  async function refreshCard(card: HomeCard): Promise<void> {
+    if (cardsBusy || actingCard) return;
+    try {
+      const schema = await api.toolPage(card.id, 'card');
+      cards = cards.map((item) => (item.id === card.id ? { ...item, schema } : item));
+    } catch (error) {
+      // 刷新失败保留旧卡片，等待定时刷新重试
     }
   }
 
@@ -164,7 +174,18 @@
 
   onMount(() => {
     const timer = window.setInterval(() => { now = new Date(); }, 30_000);
-    return () => window.clearInterval(timer);
+    const cardsTimer = window.setInterval(() => {
+      if (!demoMode) void syncCards(cardTools, true);
+    }, 60_000);
+    const onVisible = () => {
+      if (!demoMode && document.visibilityState === 'visible') void syncCards(cardTools, true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(cardsTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   });
 </script>
 
@@ -290,6 +311,7 @@
               blocks={card.schema.blocks}
               busy={actingCard === card.id}
               onAct={(action, payload) => actCard(card, action, payload)}
+              onCountdownEnd={() => void refreshCard(card)}
             />
           </div>
         </section>
@@ -316,7 +338,20 @@
         <header class="card-head"><div class="card-title"><h2>校园公告</h2></div><button class="link" on:click={() => onGo('messages')}>更多<Icon name="chevron-r" small /></button></header>
         <ul class="news-list">
           {#each news.slice(0, 3) as item}
-            <li class="news-item"><h3>{item.title}</h3><p>{item.department ?? item.channel} · {formatStamp(item.published_at)}</p></li>
+            {@const href = safeUrl(item.url)}
+            <li class="news-item">
+              {#if href}
+                <a class="news-link" href={href} target="_blank" rel="noopener noreferrer" title="在新标签页查看原文">
+                  <h3>{item.title}</h3>
+                  <p>{item.department ?? item.channel} · {formatStamp(item.published_at)}</p>
+                </a>
+              {:else}
+                <button class="news-link" on:click={() => onGo('messages')}>
+                  <h3>{item.title}</h3>
+                  <p>{item.department ?? item.channel} · {formatStamp(item.published_at)}</p>
+                </button>
+              {/if}
+            </li>
           {:else}
             <li class="news-item"><p>暂无公告</p></li>
           {/each}

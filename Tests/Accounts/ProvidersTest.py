@@ -26,7 +26,7 @@ from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     JwciLoginRejected,
     JwciRequestError,
 )
-from Adapters.zx.Src.Boot.ZxBoot import ZxLoginError  # noqa: E402
+from Adapters.zx.Src.Boot.ZxBoot import ZxLoginError, ZxSessionExpired  # noqa: E402
 
 XUEXITONG_COOKIES = slot("xuexitong", "cookies")
 ACADEMIC_COOKIES = slot("academic", "cookies")
@@ -406,15 +406,24 @@ class WecomProviderTest(ProviderCase):
             kwargs["token_path"], self.vault.slot_path(slot("wecom", "token"))
         )
 
-    def test_refresh_failure_maps_to_auth_required(self):
+    def test_refresh_session_expired_maps_to_auth_required(self):
         provider = self.make()
         with patch(
             "Capabilities.Accounts.providers.wecom.refresh_login",
-            side_effect=ZxLoginError("登录会话已失效，请扫码更新。"),
+            side_effect=ZxSessionExpired("登录会话已失效，请扫码更新。"),
         ):
             with self.assertRaises(AuthRequired) as ctx:
                 provider.refresh()
         self.assertIn("扫码", str(ctx.exception))
+
+    def test_refresh_network_failure_maps_to_upstream_error(self):
+        provider = self.make()
+        with patch(
+            "Capabilities.Accounts.providers.wecom.refresh_login",
+            side_effect=ZxLoginError("SSO 刷新请求失败：timeout"),
+        ):
+            with self.assertRaises(UpstreamError):
+                provider.refresh()
 
     def test_logout_removes_token_and_cookies(self):
         provider = self.make()

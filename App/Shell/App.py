@@ -23,7 +23,7 @@ from Capabilities.Data import DataSources
 from Kernel import Paths
 from Kernel.Log import get_logger, push, reset
 from Shell.Http import (
-    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, REFRESH_WORKER_KEY,
+    AUTH_PROBE_KEY, CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, REFRESH_WORKER_KEY,
     STUDY_WORKER_KEY, TOOLS_KEY, ApiError, fail_response, response_for_error,
 )
 from Shell.Origin import DeviceRegistry, guard, install_cors, preflight_headers
@@ -47,6 +47,7 @@ def create_app(
     db_path: str | Path | None = None,
     study_worker: object | None = None,
     refresh_worker: object | None = None,
+    auth_probe: object | None = None,
 ) -> Flask:
     """装配宿主应用。
 
@@ -67,6 +68,8 @@ def create_app(
         app.extensions[STUDY_WORKER_KEY] = study_worker
     if refresh_worker is not None:
         app.extensions[REFRESH_WORKER_KEY] = refresh_worker
+    if auth_probe is not None:
+        app.extensions[AUTH_PROBE_KEY] = auth_probe
     if tools is not None:
         app.extensions[TOOLS_KEY] = tools
 

@@ -23,7 +23,7 @@ from Capabilities.Data.RefreshWorker import RefreshWorker, TARGETS  # noqa: E402
 from Capabilities.Data.SnapshotStore import SnapshotStore  # noqa: E402
 from Kernel import Sqlite  # noqa: E402
 from Kernel.Clock import now_iso  # noqa: E402
-from Kernel.exceptions import UpstreamError  # noqa: E402
+from Kernel.exceptions import AuthExpired, UpstreamError  # noqa: E402
 
 WORK_ROW = {
     "title": "合成作业",
@@ -272,6 +272,21 @@ class RefreshWorkerTest(unittest.TestCase):
         self.assertEqual(state["failures"], 0)
         self.assertIsNone(state["last_error"])
         self.assertIsNotNone(state["last_success"])
+
+    def test_expired_credentials_are_a_visible_failure_not_a_skip(self):
+        worker = self._worker(
+            xuexitong=FakeXuexitong(fail_with=AuthExpired("学习通登录失效"))
+        )
+
+        result = worker.run(["todos"])[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "AuthExpired")
+
+        state = worker.status()["targets"]["todos"]
+        self.assertEqual(state["failures"], 1)
+        self.assertEqual(state["last_error"], "AuthExpired")
+        self.assertIsNone(state["last_success"])
+        self.assertGreater(state["next_auto_in"], 250)
 
     def test_failure_keeps_previous_snapshot_and_backs_off(self):
         self.store.save_snapshot("todos:open", {"works": [], "exams": [], "links": {}})

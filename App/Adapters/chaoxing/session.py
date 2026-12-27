@@ -18,6 +18,10 @@ class SessionError(RuntimeError):
     """Cookie invalid, network error, or unexpected API response."""
 
 
+class SessionAuthError(SessionError):
+    """The upstream explicitly rejected the saved session (401/403, login page, result != 1)."""
+
+
 def load_session_from_cookies_file(path: str | Path) -> requests.Session:
     """Build a :class:`requests.Session` from a JSON file with shape ``{\"cookies\": {...}}``."""
     p = Path(path)
@@ -66,18 +70,19 @@ def check_session(session: requests.Session) -> None:
         r = session.get(url, timeout=30)
     except requests.RequestException as e:
         raise SessionError(f"Network error calling {url}: {e}") from e
+    if r.status_code in {401, 403}:
+        raise SessionAuthError(f"HTTP {r.status_code} from {url}；Cookie 已失效，请重新登录。")
     if r.status_code != 200:
-        raise SessionError(
-            f"HTTP {r.status_code} from {url}；Cookie 可能已失效，请运行 python refresh_cookies.py 扫码更新。"
-        )
+        raise SessionError(f"HTTP {r.status_code} from {url}")
     try:
         data = r.json()
     except json.JSONDecodeError:
-        raise SessionError(
+        raise SessionAuthError(
             f"Non-JSON response from {url} (len={len(r.text)}). Check login or cookie export."
         )
-    if data.get("result") != 1:
-        raise SessionError(
-            f"Course API returned result={data.get('result')!r}: {data.get('msg', '')!r}. "
-            "Cookie 可能已失效：请运行 python refresh_cookies.py 或 python main.py --qr-login 扫码重新保存。"
+    if not isinstance(data, dict) or data.get("result") != 1:
+        result = data.get("result") if isinstance(data, dict) else None
+        msg = data.get("msg", "") if isinstance(data, dict) else ""
+        raise SessionAuthError(
+            f"Course API returned result={result!r}: {msg!r}. Cookie 已失效，请重新登录。"
         )

@@ -13,7 +13,9 @@ from Capabilities.Data.StudyAnalysis import (  # noqa: E402
     classify_candidate,
     enrich_signs,
     normalize_course,
+    similar_names,
     teacher_habits,
+    teacher_match,
     timing_of,
 )
 
@@ -31,6 +33,30 @@ class StudyAnalysisTest(unittest.TestCase):
             normalize_course("javaweb(实训)"),
         )
 
+    def test_similar_names_tolerates_name_differences(self):
+        pairs = [
+            ("形势政策2025-2026-1", "形势与政策"),
+            ("Linux操作系统原理及应用", "Linux操作系统原理及实训"),
+            ("机器学习方法", "实用机器学习"),
+            ("算法设计与分析实验", "算法设计与分析课程实验"),
+            ("线性代数（大数据专业）", "线性代数"),
+            ("中国近现代史纲要（2024-2025学年第二学期）", "中国近现代史纲要"),
+            ("中国近现代史纲要2024-2025学年第二学期", "中国近现代史纲要"),
+            ("大学物理1:2024-2025-1", "大学物理1"),
+        ]
+        for left, right in pairs:
+            self.assertTrue(similar_names(left, right), f"{left} 应匹配 {right}")
+
+    def test_similar_names_rejects_different_courses(self):
+        self.assertFalse(similar_names("Java程序设计", "JAVA WEB应用开发实训"))
+        self.assertFalse(similar_names("大学英语1", "大学英语2"))
+        self.assertFalse(similar_names("C实验", "C语言程序设计实验"))
+
+    def test_teacher_match_handles_lists_and_titles(self):
+        self.assertTrue(teacher_match("胡敏", "林宗兵副教授,胡敏讲师（高校）"))
+        self.assertTrue(teacher_match("林宗兵、胡敏", "林宗兵副教授,胡敏讲师（高校）"))
+        self.assertFalse(teacher_match("林宗兵", "胡敏讲师（高校）"))
+
     def test_timing_before_during_after(self):
         self.assertEqual(timing_of("2026-12-08 09:55:00", "JAVA WEB应用开发实训", EVENTS), ("课前", 5))
         self.assertEqual(timing_of("2026-12-08 10:12:00", "JAVA WEB应用开发实训", EVENTS), ("课中", 12))
@@ -47,12 +73,48 @@ class StudyAnalysisTest(unittest.TestCase):
         self.assertEqual(out[0]["timing_minutes"], 5)
         self.assertNotIn("timing_phase", rows[0])
 
+    def test_timing_matches_by_teacher_when_name_differs(self):
+        events = [
+            {"date": "2026-12-08", "time": "10:00-11:40", "course": "实用机器学习", "teacher": "王老师"},
+            {"date": "2026-12-08", "time": "14:00-15:40", "course": "数据结构", "teacher": "张老师"},
+        ]
+        self.assertEqual(
+            timing_of("2026-12-08 10:10:00", "机器学习方法", events, teacher="王老师"),
+            ("课中", 10),
+        )
+
+    def test_timing_matches_name_variant_without_teacher(self):
+        events = [
+            {"date": "2026-12-08", "time": "10:00-11:40", "course": "形势与政策", "teacher": ""},
+            {"date": "2026-12-08", "time": "10:00-11:40", "course": "数据结构", "teacher": ""},
+        ]
+        self.assertEqual(
+            timing_of("2026-12-08 10:10:00", "形势政策2025-2026-1", events),
+            ("课中", 10),
+        )
+
+    def test_timing_falls_back_to_nearest_time(self):
+        events = [
+            {"date": "2026-12-08", "time": "10:00-11:40", "course": "完全不同的标题", "teacher": "老师甲"},
+        ]
+        self.assertEqual(
+            timing_of("2026-12-08 09:55:00", "某门课", events, teacher="老师乙"),
+            ("课前", 5),
+        )
+        self.assertEqual(
+            timing_of("2026-12-08 20:00:00", "某门课", events, teacher="老师乙"),
+            ("未匹配课表", None),
+        )
+
     def test_classify_candidate(self):
         self.assertEqual(classify_candidate(None, True), "ended")
         self.assertEqual(classify_candidate(None, False), "unknown")
         self.assertEqual(classify_candidate({"task_total": 10, "task_done": 10}, False), "completed")
         self.assertEqual(classify_candidate({"task_total": 10, "task_done": 4}, False), "active")
-        self.assertEqual(classify_candidate({"sign_total": 3, "sign_attended": 3, "work_total": 0}, False), "completed")
+        self.assertEqual(
+            classify_candidate({"task_total": 0, "sign_total": 3, "sign_attended": 3, "work_total": 1, "work_done": 1}, False),
+            "active",
+        )
 
     def test_teacher_habits_group_and_timing(self):
         records = [

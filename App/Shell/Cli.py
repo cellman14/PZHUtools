@@ -148,6 +148,7 @@ def _run_dev(argv: list[str]) -> int:
     from Capabilities.Accounts.storage.Vault import Vault
     from Capabilities.Assembly import build_capabilities
     from Capabilities.Data import DataSources
+    from Capabilities.Data.AuthProbe import AuthProbe
     from Capabilities.Data.RefreshWorker import RefreshWorker
     from Capabilities.Data.StudyWorker import StudyWorker
     from Kernel import Paths, Sqlite
@@ -197,6 +198,7 @@ def _run_dev(argv: list[str]) -> int:
         store=capabilities.refresh_store,
         snapshot=capabilities.snapshot,
     )
+    auth_probe = AuthProbe(data, accounts=accounts)
     app = create_app(
         accounts,
         data,
@@ -206,9 +208,11 @@ def _run_dev(argv: list[str]) -> int:
         db_path=Paths.db_path(),
         study_worker=study_worker,
         refresh_worker=refresh_worker,
+        auth_probe=auth_probe,
     )
     study_worker.start()
     refresh_worker.start()
+    auth_probe.start()
     watcher = _HotReload(toolbox.runtime, tool_dir, log)
     watcher.start()
 
@@ -243,6 +247,7 @@ def _run_dev(argv: list[str]) -> int:
         watcher.stop()
         study_worker.stop(wait=False)
         refresh_worker.stop(wait=False)
+        auth_probe.stop(wait=False)
         toolbox.scheduler.stop(wait=False)
         toolbox.runtime.teardown_all()
         accounts.close()

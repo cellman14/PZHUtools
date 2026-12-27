@@ -12,6 +12,8 @@ for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
+from Capabilities.Accounts.Capability import Accounts  # noqa: E402
+from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
 from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Capabilities.Accounts.storage.CookieStore import CookieStore  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
@@ -19,10 +21,11 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (  # noqa: E402
     Course,
     ExamItem,
     MessageItem,
+    SessionAuthError,
     SessionError,
     WorkItem,
 )
-from Kernel.exceptions import AuthRequired, UpstreamError  # noqa: E402
+from Kernel.exceptions import AuthExpired, AuthRequired, UpstreamError  # noqa: E402
 from Capabilities.Data.xuexitong import XuexitongSource  # noqa: E402
 
 COOKIES = slot("xuexitong", "cookies")
@@ -95,10 +98,34 @@ class XuexitongSourceTest(unittest.TestCase):
     def test_check_translates_session_error(self):
         self._login()
         with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session", side_effect=SessionError("expired")):
+                patch(f"{MODULE}.check_session", side_effect=SessionAuthError("expired")):
             with self.assertRaises(AuthRequired) as ctx:
                 self.source.check()
         self.assertIn("登录失效", str(ctx.exception))
+
+    def test_check_network_error_is_upstream_not_expired(self):
+        self._login()
+        with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
+                patch(f"{MODULE}.check_session", side_effect=SessionError("Network error")):
+            with self.assertRaises(UpstreamError):
+                self.source.check()
+
+    def test_check_expiry_writeback_and_recovery(self):
+        self._login()
+        manager = AccountManager(self.vault)
+        self.addCleanup(manager.close)
+        accounts = Accounts(manager, self.vault)
+        source = XuexitongSource(self.vault, accounts=manager)
+        self.assertEqual(accounts.status("chaoxing"), "logged_in")
+        with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
+                patch(f"{MODULE}.check_session", side_effect=SessionAuthError("result=0")):
+            with self.assertRaises(AuthExpired):
+                source.check()
+        self.assertEqual(accounts.status("chaoxing"), "expired")
+        with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
+                patch(f"{MODULE}.check_session"):
+            source.check()
+        self.assertEqual(accounts.status("chaoxing"), "logged_in")
 
     def test_check_ok(self):
         self._login()

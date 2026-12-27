@@ -4,8 +4,12 @@
 
   export let target = '';
   export let label = '';
+  export let onEnd: () => void = () => {};
 
   let now = Date.now();
+  let mounted = false;
+  let ended = false;
+  let lastDeadline = -1;
 
   $: deadline = parseTime(target)?.getTime() ?? 0;
   $: left = deadline ? Math.max(0, Math.floor((deadline - now) / 1000)) : 0;
@@ -17,7 +21,18 @@
   ];
   $: units = ['天', '时', '分', '秒'];
 
+  $: if (deadline !== lastDeadline) {
+    lastDeadline = deadline;
+    ended = false;
+  }
+  $: if (mounted && deadline && !ended && now >= deadline) {
+    ended = true;
+    onEnd();
+  }
+
   onMount(() => {
+    mounted = true;
+    now = Date.now();
     const timer = window.setInterval(() => { now = Date.now(); }, 1000);
     return () => window.clearInterval(timer);
   });

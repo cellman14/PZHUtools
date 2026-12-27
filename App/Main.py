@@ -114,6 +114,7 @@ def _run_server() -> int:
     from Capabilities.Accounts.storage.Vault import Vault
     from Capabilities.Assembly import build_capabilities
     from Capabilities.Data import DataSources
+    from Capabilities.Data.AuthProbe import AuthProbe
     from Capabilities.Data.RefreshWorker import RefreshWorker
     from Capabilities.Data.StudyWorker import StudyWorker
     from Kernel import Config, Paths
@@ -151,12 +152,15 @@ def _run_server() -> int:
         store=capabilities.refresh_store,
         snapshot=capabilities.snapshot,
     )
+    auth_probe = AuthProbe(data, accounts=accounts)
     app = create_app(
         accounts, data, capabilities=capabilities, tools=tools, vault=vault,
         study_worker=study_worker, refresh_worker=refresh_worker,
+        auth_probe=auth_probe,
     )
     study_worker.start()
     refresh_worker.start()
+    auth_probe.start()
     log.info("server_started", host=Config.HOST, port=Config.PORT, frozen=Paths.is_frozen())
     print(f"打开浏览器访问 http://{Config.HOST}:{Config.PORT}")
     if Paths.is_frozen() or os.environ.get("PZHUTOOLS_OPEN_BROWSER") == "1":
@@ -166,6 +170,7 @@ def _run_server() -> int:
     finally:
         study_worker.stop(wait=False)
         refresh_worker.stop(wait=False)
+        auth_probe.stop(wait=False)
         toolbox.scheduler.stop(wait=False)
         tools.teardown_all()
         accounts.close()

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import {
-    api, messageOf,
+    api, ApiFailure, messageOf, waitRefreshDone,
     type AccountStatus, type AuditEntry, type AuthResult, type DeviceInfo, type Health,
     type PairCode, type ProviderInfo, type Settings, type Status,
   } from '../lib/api';
@@ -29,6 +29,7 @@
 
   let settings: Settings | null = null;
   let health: Health | null = null;
+  let accountsOpen = false;
   let showThemes = false;
   let portValue = 8768;
   let portSaving = false;
@@ -52,6 +53,7 @@
   let authUser = '';
   let authPass = '';
   let busy = false;
+  let refreshing = '';
   let formError = '';
 
   let pairTimer: number | null = null;
@@ -59,10 +61,18 @@
 
   $: providers = status?.providers ?? [];
   $: accounts = status?.accounts ?? {};
+  $: accountSummary = providers.length === 0
+    ? '未读取到账号来源'
+    : providers.map((provider) => `${provider.label} ${STATE_LABELS[accounts[provider.id] ?? 'missing']}`).join(' · ');
   $: if (login && loginCard) loginCard.focus();
 
   function stateOf(id: string): AccountStatus {
     return accounts[id] ?? 'missing';
+  }
+
+  function closeAccounts(): void {
+    if (login) closeLogin();
+    accountsOpen = false;
   }
 
   function auditTime(value: string): string {
@@ -102,7 +112,7 @@
         return;
       }
       onNotify(`已开始刷新${label}，完成后自动更新`);
-      window.setTimeout(() => void onRefresh(), 2000);
+      waitRefreshDone([target], () => { void onRefresh(); });
     } catch (err) {
       onNotify(`刷新失败：${messageOf(err)}`);
     } finally {
@@ -327,12 +337,17 @@
   }
 
   async function refreshLogin(provider: ProviderInfo): Promise<void> {
+    if (refreshing) return;
+    refreshing = provider.id;
     try {
       const result = await api.refreshLogin(provider.id);
       onNotify(result.message || `登录态已刷新 · ${provider.label}`);
       await onRefresh();
     } catch (err) {
       onNotify(`刷新失败：${messageOf(err)}`);
+      if (err instanceof ApiFailure && err.code === 'not_logged_in') await onRefresh();
+    } finally {
+      refreshing = '';
     }
   }
 
@@ -365,7 +380,11 @@
   });
 </script>
 
-<svelte:window on:keydown={(event) => { if (event.key === 'Escape' && login) closeLogin(); }} />
+<svelte:window on:keydown={(event) => {
+  if (event.key !== 'Escape') return;
+  if (login) closeLogin();
+  else if (accountsOpen) closeAccounts();
+}} />
 
 <section class="page is-active">
   <div class="page-head">
@@ -379,36 +398,13 @@
   <div class="settings-wrap">
     <section class="card set-card">
       <h2>账号</h2>
-      {#if providers.length === 0}
-        <div class="set-row"><div class="label"><b>未读取到账号来源</b><span>本机服务可能尚未就绪，稍后重试。</span></div></div>
-      {:else}
-        {#each providers as provider (provider.id)}
-          {@const methods = METHODS[provider.id] ?? {}}
-          {@const state = stateOf(provider.id)}
-          <div class="set-row conn-row">
-            <div class="label">
-              <b>{provider.label}</b>
-              <span>{AUTH_LABELS[provider.auth] ?? provider.auth} · 仅存本机加密目录</span>
-            </div>
-            <span class={`chip ${state === 'logged_in' ? 'brand' : state === 'expired' ? 'red' : ''}`}>{STATE_LABELS[state]}</span>
-            <div class="row-actions">
-              {#if methods.qr}
-                <button class="btn sm" disabled={busy} on:click={() => openQr(provider)}>扫码登录</button>
-              {/if}
-              {#if methods.password}
-                <button class="btn sm" on:click={() => openPassword(provider)}>账密登录</button>
-              {/if}
-              {#if methods.refresh && state !== 'missing'}
-                <button class="btn sm ghost" on:click={() => refreshLogin(provider)}>刷新登录态</button>
-              {/if}
-              {#if state !== 'missing'}
-                <button class="btn sm ghost" on:click={() => logout(provider)}>退出</button>
-              {/if}
-            </div>
-          </div>
-        {/each}
-      {/if}
-      <p class="theme-note">凭据只写入本机加密存储，不进入工具上下文，也不会随请求出站。登录动作由你在本页主动触发。</p>
+      <div class="set-row">
+        <div class="label">
+          <b>账号与登录</b>
+          <span>{accountSummary}</span>
+        </div>
+        <button class="btn sm" on:click={() => (accountsOpen = true)}>账号设置</button>
+      </div>
     </section>
 
     <section class="card set-card">
@@ -586,6 +582,59 @@
       {/if}
     </section>
   </div>
+
+  {#if accountsOpen}
+    <div class="modal" role="presentation">
+      <div class="modal-scrim" on:click={closeAccounts} role="presentation"></div>
+      <div class="modal-card wide" role="dialog" aria-modal="true" aria-label="账号设置">
+        <div class="modal-head">
+          <h2>账号设置</h2>
+          <button class="icon-btn sm" aria-label="关闭" on:click={closeAccounts}><Icon name="x" small /></button>
+        </div>
+        {#if providers.length === 0}
+          <p class="theme-note" style="margin:0">未读取到账号来源，本机服务可能尚未就绪，稍后重试。</p>
+        {:else}
+          <div class="account-list">
+            {#each providers as provider (provider.id)}
+              {@const methods = METHODS[provider.id] ?? {}}
+              {@const state = stateOf(provider.id)}
+              <div class="account-row">
+                <div class="label">
+                  <b>{provider.label}</b>
+                  <span>
+                    {state === 'expired'
+                      ? '保存的凭据已失效，请重新登录'
+                      : `${AUTH_LABELS[provider.auth] ?? provider.auth} · 仅存本机加密目录`}
+                  </span>
+                </div>
+                <span class={`chip ${state === 'logged_in' ? 'brand' : state === 'expired' ? 'red' : ''}`}>{STATE_LABELS[state]}</span>
+                <div class="row-actions">
+                  {#if methods.qr}
+                    <button class={`btn sm ${state === 'expired' ? 'primary' : ''}`} disabled={busy} on:click={() => openQr(provider)}>扫码登录</button>
+                  {/if}
+                  {#if methods.password}
+                    <button class="btn sm" on:click={() => openPassword(provider)}>账密登录</button>
+                  {/if}
+                  {#if methods.refresh && state === 'logged_in'}
+                    <button
+                      class="btn sm ghost"
+                      title="使用本机保存的凭据免扫码续期"
+                      disabled={!!refreshing}
+                      on:click={() => refreshLogin(provider)}
+                    >{refreshing === provider.id ? '刷新中…' : '刷新登录态'}</button>
+                  {/if}
+                  {#if state !== 'missing'}
+                    <button class="btn sm ghost" on:click={() => logout(provider)}>退出</button>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <p class="theme-note">凭据只写入本机加密存储，不进入工具上下文，也不会随请求出站。登录动作由你主动触发。</p>
+      </div>
+    </div>
+  {/if}
 
   {#if login}
     <div class="modal" role="presentation">

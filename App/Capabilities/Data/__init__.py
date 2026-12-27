@@ -15,7 +15,7 @@ class DataSources:
 
     def __init__(self, vault: Vault | None = None, accounts=None) -> None:
         self._vault = vault if vault is not None else Vault()
-        self.xuexitong = XuexitongSource(self._vault)
+        self.xuexitong = XuexitongSource(self._vault, accounts=accounts)
         self.academic = AcademicSource(self._vault, accounts=accounts)
         self.wecom = WecomSource(self._vault, accounts=accounts)
 

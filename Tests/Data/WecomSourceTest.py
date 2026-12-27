@@ -13,8 +13,11 @@ for path in (APP,):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
+from Capabilities.Accounts.Manager import AccountManager  # noqa: E402
+from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
-from Kernel.exceptions import AuthRequired, UpstreamError  # noqa: E402
+from Capabilities.Accounts.Capability import Accounts  # noqa: E402
+from Kernel.exceptions import AuthExpired, AuthRequired, UpstreamError  # noqa: E402
 from Capabilities.Data.wecom import WecomSource  # noqa: E402
 from Adapters.zx.Src.Boot.ZxBoot import ZxAuthError, ZxScheduleError  # noqa: E402
 
@@ -66,6 +69,32 @@ class WecomSourceTest(unittest.TestCase):
         with patch(f"{MODULE}.zx_term_overview", side_effect=ZxAuthError("expired")):
             with self.assertRaises(AuthRequired):
                 self.source.term_overview()
+
+    def test_auth_error_reports_expired_status_to_accounts(self):
+        self._save_token()
+        manager = AccountManager(self.vault)
+        self.addCleanup(manager.close)
+        accounts = Accounts(manager, self.vault)
+        source = WecomSource(self.vault, accounts=manager)
+        self.assertEqual(accounts.status("zx"), "logged_in")
+        with patch(f"{MODULE}.zx_term_overview", side_effect=ZxAuthError("401")):
+            with self.assertRaises(AuthExpired):
+                source.term_overview()
+        self.assertEqual(accounts.status("zx"), "expired")
+        with patch(f"{MODULE}.zx_verify_token", return_value=True):
+            self.assertTrue(source.verify_token())
+        self.assertEqual(accounts.status("zx"), "logged_in")
+
+    def test_schedule_error_does_not_mark_account_expired(self):
+        self._save_token()
+        manager = AccountManager(self.vault)
+        self.addCleanup(manager.close)
+        accounts = Accounts(manager, self.vault)
+        source = WecomSource(self.vault, accounts=manager)
+        with patch(f"{MODULE}.zx_term_overview", side_effect=ZxScheduleError("HTTP 500")):
+            with self.assertRaises(UpstreamError):
+                source.term_overview()
+        self.assertEqual(accounts.status("zx"), "logged_in")
 
     def test_schedule_error_maps_to_upstream(self):
         self._save_token()

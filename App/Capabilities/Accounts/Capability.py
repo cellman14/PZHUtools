@@ -34,9 +34,8 @@ _MISSING: AccountStatus = "missing"
 def _credential_usable(payload: dict | None, kind: str) -> bool:
     """凭据文件存在时，内容是否还能用（纯本地判断，不联网）。
 
-    ``expired`` 只在「文件在、内容空」时返回：那说明上一次登录写入了半截凭据，
-    或者用户手工清空了 Cookie。在线失效（上游 401）需要请求才能发现，
-    能力层不替工具发请求，因此不做判定。
+    ``expired`` 在本地凭据文件为空，或上游在线校验/请求已明确拒绝当前凭据时
+    返回；失效标记跨进程持久化，由宿主后台巡检与数据源请求回写，成功登录后清除。
     """
     if kind == "cookies":
         cookies = (payload or {}).get("cookies")
@@ -66,11 +65,17 @@ class Accounts:
         ]
 
     def status(self, provider: str) -> AccountStatus:
-        """``logged_in`` / ``expired`` / ``missing``；未知 provider 抛 ``ValueError``。"""
+        """``logged_in`` / ``expired`` / ``missing``；未知 provider 抛 ``ValueError``。
+
+        先查本地凭据；若上游校验或后台刷新已确认该来源会话失效（含重启后），
+        也报 ``expired``。
+        """
         source = self._source(provider)
         slot = self._manager.provider(source).login_slot()
         if not self._vault.exists(slot):
             return _MISSING
+        if self._manager.is_expired(source):
+            return _EXPIRED
         return _LOGIN if _credential_usable(self._vault.read_payload(slot), slot.kind) else _EXPIRED
 
     def _source(self, provider: str) -> str:

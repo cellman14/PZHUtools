@@ -8,6 +8,7 @@
   export let blocks: SchemaBlock[] = [];
   export let onAct: (action: string, payload: Record<string, unknown> | null) => void = () => {};
   export let busy = false;
+  export let onCountdownEnd: () => void = () => {};
 
   const SERIES_COLORS = ['var(--brand)', 'var(--blue)', 'var(--violet)', 'var(--amber)'];
 
@@ -151,7 +152,7 @@
     {:else if block.type === 'text'}
       <p class="sch-text">{block.text}</p>
     {:else if block.type === 'countdown'}
-      <Countdown target={block.target ?? ''} label={block.label ?? ''} />
+      <Countdown target={block.target ?? ''} label={block.label ?? ''} onEnd={onCountdownEnd} />
     {:else if block.type === 'list'}
     <ul class="sch-list">
       {#each block.items ?? [] as item, itemIndex (itemIndex)}
@@ -199,7 +200,7 @@
   {:else if block.type === 'card'}
     <section class="sch-card">
       {#if block.title}<h4>{block.title}</h4>{/if}
-      <Self blocks={block.blocks ?? []} {onAct} {busy} />
+      <Self blocks={block.blocks ?? []} {onAct} {busy} {onCountdownEnd} />
     </section>
   {:else if block.type === 'form'}
     <div class="sch-form">
