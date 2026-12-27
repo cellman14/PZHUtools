@@ -183,6 +183,31 @@ class FakeAcademic:
             ],
         }
 
+    def fetch_grades(self) -> dict:
+        if self._fail is not None:
+            raise self._fail
+        self.calls.append("grades")
+        return {
+            "grades": [
+                {
+                    "identifier": "1",
+                    "semester": "2025-2026-1",
+                    "course_code": "C1",
+                    "course": "合成课程",
+                    "score": "88",
+                    "score_flag": "",
+                    "credits": 3.0,
+                    "hours": 48,
+                    "gpa": 3.6,
+                    "retake_semester": "",
+                    "assessment": "考试",
+                    "exam_type": "正常考试",
+                    "attribute": "必修",
+                    "category": "学科基础",
+                }
+            ]
+        }
+
 
 class FakeNews:
     def __init__(self, result: dict | None = None, *, fail_with: Exception | None = None) -> None:
@@ -359,6 +384,50 @@ class RefreshWorkerTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertIn("无法确定当前学期", result["skipped"])
         self.assertEqual(academic.calls, [])
+
+    def test_grades_run_writes_snapshot(self):
+        academic = FakeAcademic()
+        worker = self._worker(academic=academic)
+
+        result = worker.run(["grades"])[0]
+        self.assertTrue(result["ok"])
+        self.assertEqual(academic.calls, ["grades"])
+        stamp, payload = self.snapshot.load("grades")
+        self.assertTrue(stamp)
+        self.assertEqual(len(payload["grades"]), 1)
+        self.assertEqual(self._data().grades()[0].course, "合成课程")
+
+    def test_grades_not_logged_in_is_skipped(self):
+        worker = self._worker(academic=FakeAcademic(ready=False))
+        result = worker.run(["grades"])[0]
+        self.assertTrue(result["ok"])
+        self.assertIn("未登录", result["skipped"])
+        self.assertIsNone(self.snapshot.load("grades")[1])
+
+    def test_credentials_updated_clears_auth_expired_and_queues_refresh(self):
+        worker = self._worker(wecom=FakeWecom(fail_with=AuthExpired("智行 token 失效")))
+        result = worker.run(["schedule"], force=False)[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "AuthExpired")
+        self.assertEqual(worker.status()["targets"]["schedule"]["last_error"], "AuthExpired")
+
+        worker.on_credentials_updated("wecom")
+        state = worker.status()["targets"]["schedule"]
+        self.assertEqual(state["failures"], 0)
+        self.assertIsNone(state["last_error"])
+        self.assertEqual(state["next_auto_in"], 0.0)
+        self.assertIn("schedule", worker.status()["pending"])
+
+    def test_credentials_updated_maps_academic_targets_only(self):
+        self.store.save_schedule(
+            {"semester": "2026-2027-1", "week1_monday": "2026-09-07", "rows": []}
+        )
+        worker = self._worker(academic=FakeAcademic(fail_with=AuthExpired("教务过期")))
+        worker.run(["exams", "grades"], force=False)
+        worker.on_credentials_updated("academic")
+        pending = worker.status()["pending"]
+        self.assertEqual(pending, ["exams", "grades"])
+        self.assertNotIn("schedule", pending)
 
     # ── 消息、课程、公告 ──────────────────────────────────────────
     def test_messages_run_requests_two_hundred_rows(self):

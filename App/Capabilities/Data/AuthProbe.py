@@ -40,6 +40,7 @@ class AuthProbe:
         self._start_delay = max(0.0, float(start_delay_sec))
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_run: str | None = None
         self._results: dict[str, dict] = {
@@ -57,9 +58,17 @@ class AuthProbe:
         )
         self._thread.start()
 
+    def kick(self) -> None:
+        """唤醒巡检线程立即复查，不等下一轮 15 分钟周期。
+
+        登录、免扫码刷新或扫码成功后调用，用户不必再等旧结果过期。
+        """
+        self._wake.set()
+
     def stop(self, *, wait: bool = False) -> None:
         """请求停止；``wait`` 为真时等待线程退出。"""
         self._stop.set()
+        self._wake.set()
         if wait and self._thread is not None:
             self._thread.join(timeout=2.0)
 
@@ -77,8 +86,8 @@ class AuthProbe:
             return
         while not self._stop.is_set():
             self.run()
-            if self._stop.wait(self._interval):
-                return
+            self._wake.wait(self._interval)
+            self._wake.clear()
 
     def run(self) -> dict:
         """同步校验所有已保存凭据的来源，返回本轮结果。"""

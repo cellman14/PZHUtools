@@ -469,13 +469,19 @@
           {dataBusy === 'courses' ? '刷新中' : '立即刷新'}
         </button>
       </div>
+      <div class="set-row">
+        <div class="label"><b>成绩</b><span>每 24 小时自动刷新；出分后建议手动刷新一次</span></div>
+        <button class="btn sm" disabled={!!dataBusy} on:click={() => refreshDataset('grades', '成绩')}>
+          {dataBusy === 'grades' ? '刷新中' : '立即刷新'}
+        </button>
+      </div>
     </section>
 
     <section class="card set-card">
       <h2>数据与隐私</h2>
       <div class="set-row" style="display:block">
         <div class="level-row"><span class="level-tag l0">L0</span><div class="label"><b>公开数据</b><span>公告、校历 · 允许出站</span></div></div>
-        <div class="level-row"><span class="level-tag l1">L1</span><div class="label"><b>个人数据</b><span>课表、待办、消息 · 仅本机与配对设备</span></div></div>
+        <div class="level-row"><span class="level-tag l1">L1</span><div class="label"><b>个人数据</b><span>课表、待办、消息、成绩 · 仅本机与配对设备</span></div></div>
         <div class="level-row"><span class="level-tag l2">L2</span><div class="label"><b>凭据</b><span>Cookie、token、账密 · 永不进入工具上下文</span></div></div>
       </div>
       <div class="set-row">

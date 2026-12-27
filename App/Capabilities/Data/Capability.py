@@ -7,6 +7,7 @@
 | ``schedule`` | zx（后台写入 SQLite 课表缓存） | L1 |
 | ``courses`` | chaoxing（已选课程） | L1 |
 | ``exams`` | jwci（学生考试安排） | L1 |
+| ``grades`` | jwci（课程成绩，全部学期） | L1 |
 | ``news`` | pzhunews + dormitory 频道 + SQLite 公告归档 | L0 |
 | ``calendar`` | 暂无来源 | L0 |
 
@@ -28,6 +29,7 @@ import re
 from Models import (
     Course,
     Exam,
+    Grade,
     Message,
     News,
     Schedule,
@@ -62,6 +64,16 @@ def _as_int(value: object) -> int | None:
         return None
 
 
+def _as_float(value: object) -> float:
+    text = str(value or "").strip()
+    if not text:
+        return 0.0
+    try:
+        return float(text)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
 def _row_id(prefix: str, native: object, title: str, url: object) -> str:
     """条目主键：优先用上游 ID，没有就用标题 + 链接的短哈希，保证稳定。"""
     key = str(native or "").strip()
@@ -91,6 +103,35 @@ def _exam_from_row(row: dict, semester: str) -> Exam | None:
         end=str(row.get("end") or ""),
         room=str(row.get("room") or ""),
         seat=str(row.get("seat") or ""),
+    )
+
+
+def _grade_from_row(row: dict) -> Grade | None:
+    """成绩原始行 → 模型；课程名或学期缺失时视为坏行。"""
+    if not isinstance(row, dict):
+        return None
+    course = str(row.get("course") or "").strip()
+    semester = str(row.get("semester") or "").strip()
+    if not course or not semester:
+        return None
+    code = str(row.get("course_code") or "").strip()
+    score = str(row.get("score") or "").strip()
+    key = code or course
+    return Grade(
+        id=f"jwci:grade:{semester}:{key}:{score}",
+        semester=semester,
+        course_code=code,
+        course=course,
+        score=score,
+        credits=_as_float(row.get("credits")),
+        gpa=_as_float(row.get("gpa")),
+        hours=_as_float(row.get("hours")),
+        score_flag=str(row.get("score_flag") or "").strip(),
+        retake_semester=str(row.get("retake_semester") or "").strip(),
+        assessment=str(row.get("assessment") or "").strip(),
+        exam_type=str(row.get("exam_type") or "").strip(),
+        attribute=str(row.get("attribute") or "").strip(),
+        category=str(row.get("category") or "").strip(),
     )
 
 
@@ -215,7 +256,7 @@ def _matches_week(row: dict, week: int | None) -> bool:
 
 
 class Data:
-    """``ctx.data`` 的实现：九个只读方法。"""
+    """``ctx.data`` 的实现：十个只读方法。"""
 
     def __init__(
         self,
@@ -366,6 +407,26 @@ class Data:
         ]
         exams.sort(key=lambda exam: (exam.date, exam.start, exam.course))
         return exams
+
+    # ── 课程成绩 ──────────────────────────────────────────────────
+    def grades(self, semester: str | None = None) -> list[Grade]:
+        """教务系统的课程成绩，按上游顺序返回。L1。
+
+        ``semester`` 为空返回全部学期；数据读后台每 24 小时刷新的 ``grades``
+        快照，未登录或快照缺失返回空表。
+        """
+        _, payload = self._snapshot.load("grades")
+        rows = payload.get("grades") if isinstance(payload, dict) else None
+        term = str(semester or "").strip()
+        grades: list[Grade] = []
+        for row in rows or []:
+            grade = _grade_from_row(row)
+            if grade is None:
+                continue
+            if term and grade.semester != term:
+                continue
+            grades.append(grade)
+        return grades
 
     # ── 学习统计 ──────────────────────────────────────────────────
     def study_overview(self) -> StudyOverview:

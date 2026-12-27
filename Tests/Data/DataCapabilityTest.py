@@ -1,4 +1,4 @@
-"""Data 能力：九方法形状、数据级别、只读快照与缺失降级。
+"""Data 能力：十方法形状、数据级别、只读快照与缺失降级。
 
 P1.10 起请求路径不访问上游：待办、消息、课程、考试读 ``data_snapshot``，
 课表读 ``schedule_cache``。夹具直接写库，并用一访问属性就报错的 ``sources``
@@ -22,7 +22,7 @@ from Capabilities.Data.Capability import Data  # noqa: E402
 from Capabilities.Data.RefreshStore import RefreshStore  # noqa: E402
 from Capabilities.Data.SnapshotStore import SnapshotStore  # noqa: E402
 from Kernel import Sqlite  # noqa: E402
-from Models import Course, Exam, Message, News, Schedule, Term, Todo  # noqa: E402
+from Models import Course, Exam, Grade, Message, News, Schedule, Term, Todo  # noqa: E402
 from Shell.App import create_app, get_capabilities  # noqa: E402
 
 
@@ -252,6 +252,56 @@ class DataCapabilityTest(unittest.TestCase):
         )
         self.assertEqual(self._data().exams(), [])
 
+    # ── 课程成绩 ──────────────────────────────────────────────────
+    def test_grades_map_models_filter_semester_and_keep_level(self):
+        self.store.save_snapshot(
+            "grades",
+            {
+                "grades": [
+                    {
+                        "identifier": "1",
+                        "semester": "2025-2026-1",
+                        "course_code": "C1",
+                        "course": "数据结构",
+                        "score": "84",
+                        "score_flag": "",
+                        "credits": 3.5,
+                        "hours": 56,
+                        "gpa": 3.2,
+                        "retake_semester": "",
+                        "assessment": "考试",
+                        "exam_type": "正常考试",
+                        "attribute": "必修",
+                        "category": "学科基础",
+                    },
+                    {
+                        "semester": "2025-2026-2",
+                        "course": "实训",
+                        "score": "良",
+                        "credits": 1,
+                    },
+                    {"semester": "", "course": "坏行"},
+                    "坏行",
+                ]
+            },
+        )
+        data = self._data()
+        grades = data.grades()
+
+        self.assertEqual([item.course for item in grades], ["数据结构", "实训"])
+        self.assertEqual(grades[0].id, "jwci:grade:2025-2026-1:C1:84")
+        self.assertEqual(grades[0].credits, 3.5)
+        self.assertEqual(grades[0].gpa, 3.2)
+        self.assertEqual(grades[0].category, "学科基础")
+        self.assertEqual(grades[1].score, "良")
+        self.assertEqual(grades[1].gpa, 0.0)
+        self.assertTrue(all(isinstance(item, Grade) and item.level == "L1" for item in grades))
+        self.assertEqual([item.course for item in data.grades("2025-2026-2")], ["实训"])
+        self.assertEqual(data.grades("2024-2025-1"), [])
+
+    def test_grades_without_snapshot_returns_empty(self):
+        self.assertEqual(self._data().grades(), [])
+
     # ── 课程 ──────────────────────────────────────────────────────
     def test_courses_map_models(self):
         self.store.save_snapshot(
@@ -378,7 +428,7 @@ class DataCapabilityTest(unittest.TestCase):
     def test_models_carry_data_levels(self):
         levels = {
             model.__name__: model.__dataclass_fields__["level"].default
-            for model in (Todo, Message, Course, Schedule, News, Term)
+            for model in (Todo, Message, Course, Schedule, News, Term, Exam, Grade)
         }
         self.assertEqual(
             levels,
@@ -389,6 +439,8 @@ class DataCapabilityTest(unittest.TestCase):
                 "Schedule": "L1",
                 "News": "L0",
                 "Term": "L0",
+                "Exam": "L1",
+                "Grade": "L1",
             },
         )
 
@@ -485,6 +537,7 @@ class DataCapabilityTest(unittest.TestCase):
         self.store.save_snapshot("messages", [])
         self.store.save_snapshot("courses", [])
         self.store.save_snapshot("exams:2026-2027-1", {"exams": []})
+        self.store.save_snapshot("grades", {"grades": []})
         self.store.save_schedule(
             {"semester": "2026-2027-1", "week1_monday": "2026-09-07", "rows": []}
         )
@@ -494,6 +547,7 @@ class DataCapabilityTest(unittest.TestCase):
         self.assertEqual(data.messages(), [])
         self.assertEqual(data.courses(), [])
         self.assertEqual(data.exams(), [])
+        self.assertEqual(data.grades(), [])
         self.assertEqual(data.schedule().semester, "2026-2027-1")
         self.assertEqual(data.news(), [])
         self.assertEqual(data.calendar(), [])

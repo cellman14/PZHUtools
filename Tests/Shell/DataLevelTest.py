@@ -21,7 +21,7 @@ from Capabilities.Accounts.models.Credential import slot
 from Capabilities.Data.Archive import Archive
 from Capabilities.Data.RefreshWorker import RefreshWorker
 from Kernel import Sqlite
-from Models import Course, Exam, Level, Message, News, ProviderInfo, Schedule, Term, Todo
+from Models import Course, Exam, Grade, Level, Message, News, ProviderInfo, Schedule, Term, Todo
 
 L1_ENDPOINTS = (
     "/api/data/todos",
@@ -29,6 +29,7 @@ L1_ENDPOINTS = (
     "/api/data/schedule",
     "/api/data/courses",
     "/api/data/exams",
+    "/api/data/grades",
 )
 L0_ENDPOINTS = (
     "/api/data/news",
@@ -75,6 +76,7 @@ class DataLevelModelTest(unittest.TestCase):
             Message: "L1",
             Course: "L1",
             Exam: "L1",
+            Grade: "L1",
             Schedule: "L1",
             News: "L0",
             Term: "L0",
@@ -198,6 +200,22 @@ class FakeAcademic:
                     "end": "17:00",
                     "room": "2-114",
                     "seat": "23",
+                }
+            ],
+        }
+
+    def fetch_grades(self) -> dict:
+        return {
+            "grades": [
+                {
+                    "identifier": "1",
+                    "semester": "2025-2026-1",
+                    "course_code": "C1",
+                    "course": "合成课程成绩",
+                    "score": "88",
+                    "credits": 3.0,
+                    "gpa": 3.6,
+                    "category": "学科基础",
                 }
             ],
         }

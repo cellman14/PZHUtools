@@ -101,6 +101,13 @@ def build_blueprint() -> Blueprint:
         semester = request.args.get("semester") or None
         return _read(lambda: data.exams(semester=semester), "L1")
 
+    @bp.get("/api/data/grades")
+    def grades():
+        """教务系统课程成绩（L1）；留空学期返回全部学期。"""
+        data = extension(CAPABILITIES_KEY).data
+        semester = request.args.get("semester") or None
+        return _read(lambda: data.grades(semester=semester), "L1")
+
     @bp.get("/api/data/news")
     def news():
         """校园公告（L0）。"""

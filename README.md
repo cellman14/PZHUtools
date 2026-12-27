@@ -4,7 +4,7 @@
 
 ![GitHub Release Date](https://img.shields.io/github/release-date/cellman14/PZHUtools)
 ![GitHub top language](https://img.shields.io/github/languages/top/cellman14/PZHUtools)
-![GitHub License](https://img.shields.io/github/license/cellman14/PZHUtools)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 ![GitHub Stars](https://img.shields.io/github/stars/cellman14/PZHUtools)
 ![GitHub Issues](https://img.shields.io/github/issues/cellman14/PZHUtools)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cellman14/PZHUtools/total)](https://github.com/cellman14/PZHUtools/releases)
@@ -222,4 +222,4 @@ Python 进程内没有真正的沙箱。这套机制防的是误发和作恶门�
 
 ## License
 
-[MIT](LICENSE)
+[MIT + No Capture License (MITNC-1.1)](LICENSE)（源码可用，非 OSI 开源协议）。

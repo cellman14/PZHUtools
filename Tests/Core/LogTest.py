@@ -103,6 +103,13 @@ class JsonFormatTest(_LogTestBase):
         self.assertIn("level", payload)
 
 
+class WerkzeugLogTest(unittest.TestCase):
+    def test_default_access_log_is_suppressed(self):
+        """Werkzeug 默认访问日志会打印含 token 的完整 URL，必须关闭。"""
+        Log.configure(level="debug", fmt="kv", stream=io.StringIO())
+        self.assertGreaterEqual(logging.getLogger("werkzeug").level, logging.ERROR)
+
+
 class LevelTest(unittest.TestCase):
     def test_default_threshold_drops_info(self):
         """未 configure 时 INFO 不落地，WARNING 仍然可见（stdlib lastResort）。"""

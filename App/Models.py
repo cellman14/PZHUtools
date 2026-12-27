@@ -54,6 +54,27 @@ class Exam:
 
 
 @dataclass(frozen=True)
+class Grade:
+    """教务系统里的一条课程成绩；``score`` 保留上游文本（百分制或「良 / 优」）。"""
+
+    id: str
+    semester: str
+    course_code: str
+    course: str
+    score: str
+    credits: float
+    gpa: float
+    hours: float = 0.0
+    score_flag: str = ""
+    retake_semester: str = ""
+    assessment: str = ""
+    exam_type: str = ""
+    attribute: str = ""
+    category: str = ""
+    level: Level = "L1"
+
+
+@dataclass(frozen=True)
 class Message:
     """收件箱里的一条消息。"""
 
@@ -276,6 +297,7 @@ def to_dict(model: object) -> dict:
 __all__ = [
     "Course",
     "Exam",
+    "Grade",
     "Level",
     "Message",
     "News",

@@ -8,6 +8,7 @@
   import TasksPage from './pages/Tasks.svelte';
   import MessagesPage from './pages/Messages.svelte';
   import LinksPage from './pages/Links.svelte';
+  import GradesPage from './pages/Grades.svelte';
   import ToolEmbedPage from './pages/ToolEmbed.svelte';
   import ToolNavItem from './components/ToolNavItem.svelte';
   import ToolsPage from './pages/Tools.svelte';
@@ -26,15 +27,16 @@
   import { EMBED_GROUP_LABELS, embedEntries, entriesInGroup, splitEntries, toolHash, toolIdFromHash } from './lib/tools';
 
   const PAGES: Record<string, string> = {
-    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', links: '校内导航',
-    tools: '工具箱', more: '更多工具', tool: '工具页面', study: '学习统计', settings: '设置',
+    today: '今日', schedule: '课表', tasks: '待办', messages: '消息', grades: '成绩',
+    links: '校内导航', tools: '工具箱', more: '更多工具', tool: '工具页面',
+    study: '学习统计', settings: '设置',
   };
   const PAGE_ICONS: Record<string, string> = {
-    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', links: 'pin',
-    tools: 'tools', more: 'more', tool: 'tools', study: 'chart', settings: 'settings',
+    today: 'today', schedule: 'calendar', tasks: 'task', messages: 'inbox', grades: 'score',
+    links: 'pin', tools: 'tools', more: 'more', tool: 'tools', study: 'chart', settings: 'settings',
   };
   /** 框架内置页面：始终出现在搜索面板里；`tool` 与 `more` 由工具状态决定，单独处理。 */
-  const FIXED_PAGES = ['today', 'schedule', 'tasks', 'messages', 'study', 'links', 'tools', 'settings'];
+  const FIXED_PAGES = ['today', 'schedule', 'tasks', 'messages', 'grades', 'study', 'links', 'tools', 'settings'];
   const TABS = ['today', 'schedule', 'tasks', 'messages', 'tools'];
   /** 旧链接 `#convert` 指向的示例工具；现在由清单的 `[presentation]` 提供入口。 */
   const LEGACY_CONVERT_TOOL = 'pzhutools/toolbox';
@@ -417,6 +419,9 @@
       <button class="nav-item" aria-current={page === 'messages' ? 'page' : undefined} on:click={() => go('messages')}>
         <Icon name="inbox" />消息{#if unreadCount}<span class="nav-badge">{unreadCount}</span>{/if}
       </button>
+      <button class="nav-item" aria-current={page === 'grades' ? 'page' : undefined} on:click={() => go('grades')}>
+        <Icon name="score" />成绩
+      </button>
       <button class="nav-item" aria-current={page === 'study' ? 'page' : undefined} on:click={() => go('study')}>
         <Icon name="chart" />学习统计
       </button>
@@ -515,6 +520,8 @@
         />
       {:else if page === 'messages'}
         <MessagesPage {messagesView} {news} {lastSync} onRead={markRead} onReadAll={markAllRead} />
+      {:else if page === 'grades'}
+        <GradesPage {tools} onGo={go} onNotify={notify} />
       {:else if page === 'links'}
         <LinksPage {tools} onGo={go} onNotify={notify} />
       {:else if page === 'tool'}

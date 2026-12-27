@@ -2,7 +2,7 @@
 
 设计见 ``Docs/Design/模块划分.md`` 4.3：``Data`` 的请求路径只读快照，刷新
 全部由本线程完成。节奏按数据变化速度定——未完成待办、消息与公告 2 小时，
-历史待办、课表与考试 24 小时，课程 7 天。课表额外支持「打开页面即刷新」，
+历史待办、课表、考试与成绩 24 小时，课程 7 天。课表额外支持「打开页面即刷新」，
 由 ``kick`` 触发并受 10 分钟冷却约束。
 
 失败处理：保留上一份成功快照，按 5 分钟 × 2^(n-1) 退避，上限为该数据集的
@@ -35,6 +35,7 @@ TARGETS: tuple[str, ...] = (
     "messages",
     "courses",
     "exams",
+    "grades",
     "news",
 )
 
@@ -43,12 +44,20 @@ _SNAPSHOT_KEYS = {
     "todos_history": "todos:all",
     "messages": "messages",
     "courses": "courses",
+    "grades": "grades",
     "news": "news",
 }
 
 _BACKOFF_BASE = 300.0
 _START_DELAY = 3.0
 _TICK = 1.0
+
+#: 凭据更新后需要重排刷新的数据集；与三个 provider 一一对应。
+_SOURCE_TARGETS: dict[str, tuple[str, ...]] = {
+    "wecom": ("schedule",),
+    "academic": ("exams", "grades"),
+    "xuexitong": ("todos", "todos_history", "messages", "courses"),
+}
 
 
 def _default_intervals() -> dict[str, float]:
@@ -59,6 +68,7 @@ def _default_intervals() -> dict[str, float]:
         "courses": float(Config.DATA_REFRESH_COURSES_SEC),
         "schedule": float(Config.DATA_REFRESH_SCHEDULE_SEC),
         "exams": float(Config.DATA_REFRESH_EXAMS_SEC),
+        "grades": float(Config.DATA_REFRESH_GRADES_SEC),
         "news": float(Config.DATA_REFRESH_NEWS_SEC),
     }
 
@@ -196,6 +206,17 @@ class RefreshWorker:
                     self._next_auto[name] = 0.0
             results.append(self._run_one(name))
         return results
+
+    def on_credentials_updated(self, source: str) -> None:
+        """登录/刷新成功后，清除该来源遗留的登录失效失败并安排立即刷新。"""
+        names = _SOURCE_TARGETS.get(str(source), ())
+        with self._lock:
+            for name in names:
+                if self._last_error.get(name) == "AuthExpired":
+                    self._failures[name] = 0
+                    self._last_error.pop(name, None)
+                    self._next_auto[name] = 0.0
+                    self._pending.add(name)
 
     @staticmethod
     def _parse_targets(targets: list[str] | None) -> list[str]:
@@ -385,6 +406,14 @@ class RefreshWorker:
         self._last_semester = semester
         return {"semester": semester, "exams": len(payload.get("exams") or [])}
 
+    def _refresh_grades(self) -> dict:
+        source = self._sources.academic
+        if not source.ready():
+            return {"skipped": "教务系统未登录"}
+        payload = source.fetch_grades()
+        self._store.save_snapshot("grades", payload)
+        return {"grades": len(payload.get("grades") or [])}
+
     def _refresh_news(self) -> dict:
         result = self._news.run()
         self._store.save_snapshot("news", result)
@@ -398,6 +427,7 @@ _HANDLERS = {
     "messages": RefreshWorker._refresh_messages,
     "courses": RefreshWorker._refresh_courses,
     "exams": RefreshWorker._refresh_exams,
+    "grades": RefreshWorker._refresh_grades,
     "news": RefreshWorker._refresh_news,
 }
 

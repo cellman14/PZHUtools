@@ -20,6 +20,7 @@ from Capabilities.Data.academic import AcademicSource  # noqa: E402
 from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     ExamRow,
     ExperimentalSession,
+    GradeRow,
     JwciAuthError,
     JwciParseError,
     JwciRequestError,
@@ -83,6 +84,26 @@ class FakeClient:
             )
         ]
 
+    def fetch_grades(self, semester=""):
+        return [
+            GradeRow(
+                identifier="1",
+                semester="2025-2026-1",
+                course_code="201900016",
+                course="数据结构",
+                score="84",
+                score_flag="",
+                credits=3.5,
+                hours=56,
+                gpa=3.2,
+                retake_semester="",
+                assessment="考试",
+                exam_type="正常考试",
+                attribute="必修",
+                category="学科基础",
+            )
+        ]
+
 
 class RaisingClient(FakeClient):
     def __init__(self, error):
@@ -93,6 +114,9 @@ class RaisingClient(FakeClient):
         raise self.error
 
     def fetch_exam_schedule(self, semester):
+        raise self.error
+
+    def fetch_grades(self, semester=""):
         raise self.error
 
 
@@ -131,7 +155,7 @@ class AcademicSourceTest(unittest.TestCase):
         status = self.source.status()
         self.assertEqual(status["key"], "academic")
         self.assertEqual(status["label"], "教务系统")
-        self.assertEqual(status["capabilities"], ["schedule", "exams"])
+        self.assertEqual(status["capabilities"], ["schedule", "exams", "grades"])
         self.assertFalse(status["ready"])
 
     def test_empty_semester_rejected(self):
@@ -161,6 +185,27 @@ class AcademicSourceTest(unittest.TestCase):
         self.assertEqual(payload["semester"], "2025-2026-1")
         self.assertEqual(payload["exams"][0]["course"], "高等数学期末")
         self.assertEqual(payload["exams"][0]["seat"], "23")
+
+    def test_grades_shape(self):
+        self._login()
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", FakeClient):
+            payload = self.source.fetch_grades()
+        self.assertEqual(len(payload["grades"]), 1)
+        self.assertEqual(payload["grades"][0]["course"], "数据结构")
+        self.assertEqual(payload["grades"][0]["score"], "84")
+        self.assertEqual(payload["grades"][0]["credits"], 3.5)
+
+    def test_grades_missing_cookies_raise_auth(self):
+        with self.assertRaises(AuthRequired):
+            self.source.fetch_grades()
+
+    def test_grades_error_maps_to_upstream(self):
+        self._login()
+        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
+                patch(f"{MODULE}.JwciClient", lambda session: RaisingClient(JwciRequestError("500"))):
+            with self.assertRaises(UpstreamError):
+                self.source.fetch_grades()
 
     def test_exams_empty_semester_rejected(self):
         with self.assertRaises(ConfigError):

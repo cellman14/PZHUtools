@@ -9,6 +9,7 @@ from typing import Any
 import requests
 
 from .exams import ExamRow, parse_exam_schedule
+from .grades import GradeRow, parse_grades
 from .parser import (
     ExperimentalSession,
     TheoryCourse,
@@ -20,6 +21,7 @@ BASE_URL = "http://jwci.pzhu.cn"
 THEORY_SCHEDULE_PATH = "/jsxsd/xskb/xskb_list.do"
 EXPERIMENT_SCHEDULE_PATH = "/jsxsd/syjx/toXskb.do"
 EXAM_SCHEDULE_PATH = "/jsxsd/xsks/xsksap_list"
+GRADE_LIST_PATH = "/jsxsd/kscj/cjcx_list"
 
 
 class JwciError(RuntimeError):
@@ -97,6 +99,22 @@ class JwciClient:
             raise JwciAuthError("JWCi session is not logged in or has expired")
         return text
 
+    def _get(self, path: str, params: dict[str, str]) -> str:
+        url = f"{self.base_url}{path}"
+        try:
+            response = self.session.get(url, params=params, timeout=30)
+        except requests.RequestException as exc:
+            raise JwciRequestError(f"network error reading {url}: {exc}") from exc
+        if response.status_code in {401, 403}:
+            raise JwciAuthError(f"HTTP {response.status_code} from {url}")
+        if response.status_code != 200:
+            raise JwciRequestError(f"HTTP {response.status_code} from {url}")
+        response.encoding = response.apparent_encoding or response.encoding
+        text = response.text
+        if "userAccount" in text and "btn-login" in text:
+            raise JwciAuthError("JWCi session is not logged in or has expired")
+        return text
+
     def check_session(self) -> None:
         """Confirm the saved session can read an authenticated page."""
         html = self._read(
@@ -157,3 +175,11 @@ class JwciClient:
             {"xqlbmc": exam_type, "xnxqid": semester, "xqlb": ""},
         )
         return parse_exam_schedule(html, semester=semester)
+
+    def fetch_grades(self, semester: str = "") -> list[GradeRow]:
+        """只读查询课程成绩；``semester`` 为空表示全部学期。"""
+        html = self._get(
+            GRADE_LIST_PATH,
+            {"kksj": semester, "kcxz": "", "kcmc": "", "xsfs": "max"},
+        )
+        return parse_grades(html)

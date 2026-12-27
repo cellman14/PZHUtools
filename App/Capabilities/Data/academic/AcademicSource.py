@@ -1,4 +1,4 @@
-"""教务系统门面：按学期读取理论与实验课表、学生考试安排。
+"""教务系统门面：按学期读取理论与实验课表、学生考试安排与课程成绩。
 
 只读；课表缓存不在这里（归 Data 能力的快照层）。登录态来自 vault 的 Cookie 文件；
 Cookie 过期时请 Accounts 用本机已保存的账密续期一次，凭据读写不经过本模块。
@@ -28,7 +28,7 @@ class AcademicSource(SourceFacade):
     key = "academic"
     label = "教务系统"
     auth_kind = "cookies"
-    capabilities = ("schedule", "exams")
+    capabilities = ("schedule", "exams", "grades")
     login_slot = _COOKIES
 
     def __init__(self, vault: Vault, *, accounts=None) -> None:
@@ -103,3 +103,11 @@ class AcademicSource(SourceFacade):
             raise AuthRequired("教务系统尚未登录，请先在连接管理页完成教务登录")
         rows = self._client_call(lambda client: client.fetch_exam_schedule(semester))
         return {"semester": semester, "exams": [asdict(row) for row in rows]}
+
+    def fetch_grades(self) -> dict:
+        """返回 ``{"grades": [...]}``（原始行，全部学期）；未登录抛 ``AuthRequired``。"""
+        if not self._vault.exists(_COOKIES):
+            self._mark_active()
+            raise AuthRequired("教务系统尚未登录，请先在连接管理页完成教务登录")
+        rows = self._client_call(lambda client: client.fetch_grades(""))
+        return {"grades": [asdict(row) for row in rows]}

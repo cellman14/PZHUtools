@@ -17,7 +17,7 @@
   - Module `Capabilities`：`Accounts`（账号模型、Vault/CookieStore/DPAPI、会话、provider、Manager）、
     `Data`（学习通/教务/智行只读门面与统一错误映射）
   - Module `Runtime`：工具运行时（Manifest/Permissions/Context/Loader/Isolation/Scheduler/Toolbox）
-  - Module `BuiltinTools`：五个内置工具 timetable/tasks/inbox/news/links（运行在 Runtime 上）
+  - Module `BuiltinTools`：六个内置工具 grades/timetable/tasks/inbox/news/links（运行在 Runtime 上）
   - Module `Shell`：Flask 应用工厂、HTTP 路由、CLI（serve/dev/list/migrate）
   - `Main.py`：唯一入口（启动看板；智行 token 走看板扫码/免扫码刷新）
   - `App/ModuleInfo.md`：App 实际建立的实例摘要
@@ -29,7 +29,7 @@
 - `pzhutools-tool-template/` → 工具模板仓库根（清单、入口、smoke test、CI）
 - `Docs/` → PZHUtoolsDocsDirectory（Tutorial/HowTo/Reference/Explanation/api）
 - `Tests/` → 项目测试目录（unittest；Core/Accounts/Data/Runtime/Shell）
-- `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MIT）、`.gitignore`
+- `ProjectInfoFile`：本文件；发布元文件：`README.md`、`LICENSE`（MITNC-1.1）、`.gitignore`
 
 ## 当前实现状态
 - 2026-12-10 P1.4 旧插件系统删除：移除 `App/Plugin/`（dashboard/feed/schedule/news）、
@@ -70,7 +70,7 @@
   `jwci_browser_profile` 槽位与 `/api/jwci/login/start|poll` 路由，provider 只保留
   `http`，`requirements.txt` 移除 selenium；348 tests OK。
 - 运行入口：`App/Main.py` → `Capabilities.Accounts.Manager` + `Capabilities.Data.DataSources`
-  → `Runtime.Toolbox` 装配五个内置工具 → `Shell.App.create_app` → 本地看板 `127.0.0.1:8768`。
+  → `Runtime.Toolbox` 装配六个内置工具 → `Shell.App.create_app` → 本地看板 `127.0.0.1:8768`。
 - 维护文档：`Docs/HowTo/运行与登录.md`（操作）、`Docs/Design/`（目标架构与路线图）、
   `Docs/Guides/`（工具开发与发布）。
 

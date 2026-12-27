@@ -9,6 +9,7 @@ from __future__ import annotations
 from Adapters.jwci.client import (
     EXAM_SCHEDULE_PATH,
     EXPERIMENT_SCHEDULE_PATH,
+    GRADE_LIST_PATH,
     THEORY_SCHEDULE_PATH,
     JwciAuthError,
     JwciClient,
@@ -24,6 +25,7 @@ from Adapters.jwci.http_login import (
     save_session_cookies,
 )
 from Adapters.jwci.exams import ExamRow, parse_exam_schedule
+from Adapters.jwci.grades import GradeRow, parse_grades
 from Adapters.jwci.parser import (
     PERIOD_SLOTS,
     DailyCourse,
@@ -39,11 +41,13 @@ from Adapters.jwci.parser import (
 __all__ = [
     "EXAM_SCHEDULE_PATH",
     "EXPERIMENT_SCHEDULE_PATH",
+    "GRADE_LIST_PATH",
     "THEORY_SCHEDULE_PATH",
     "PERIOD_SLOTS",
     "DailyCourse",
     "ExamRow",
     "ExperimentalSession",
+    "GradeRow",
     "JwciAuthError",
     "JwciCaptchaRequired",
     "JwciClient",
@@ -57,6 +61,7 @@ __all__ = [
     "load_session_from_cookie_json",
     "login_via_http",
     "parse_exam_schedule",
+    "parse_grades",
     "parse_experimental_schedule",
     "parse_theory_schedule",
     "parse_week_numbers",

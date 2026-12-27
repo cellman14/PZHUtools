@@ -1,4 +1,4 @@
-"""五个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
+"""六个内置工具与 hello 示例：全部经 Toolbox 加载、只依赖 Context。"""
 from __future__ import annotations
 
 import ast
@@ -15,7 +15,7 @@ APP = ROOT / "App"
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 
-from Models import Message, News, Schedule, Todo  # noqa: E402
+from Models import Grade, Message, News, Schedule, Todo  # noqa: E402
 from Runtime.Toolbox import build_toolbox  # noqa: E402
 
 FORBIDDEN_IMPORTS = {
@@ -79,6 +79,28 @@ class FakeData:
                 url=None,
             ),
         ]
+        self._grades = [
+            Grade(
+                id="jwci:grade:2025-2026-1:201900016:84",
+                semester="2025-2026-1",
+                course_code="201900016",
+                course="数据结构",
+                score="84",
+                credits=3.5,
+                gpa=3.2,
+                category="学科基础",
+            ),
+            Grade(
+                id="jwci:grade:2025-2026-2:201900057:良",
+                semester="2025-2026-2",
+                course_code="201900057",
+                course="综合实训",
+                score="良",
+                credits=1.0,
+                gpa=0.0,
+                category="集中性实践环节课",
+            ),
+        ]
         self._news = [
             News(
                 id="n1",
@@ -132,6 +154,12 @@ class FakeData:
     def courses(self) -> list:
         return []
 
+    def grades(self, semester: str | None = None) -> list:
+        return [
+            item for item in self._grades
+            if not semester or item.semester == semester
+        ]
+
     def calendar(self) -> list:
         return []
 
@@ -157,15 +185,39 @@ class BuiltinToolsTest(unittest.TestCase):
         for name in [n for n in sys.modules if n.startswith("pzhutools_tool_")]:
             sys.modules.pop(name, None)
 
-    def test_all_five_builtins_are_enabled(self):
+    def test_all_six_builtins_are_enabled(self):
         states = {item["id"]: item["state"] for item in self.toolbox.runtime.report()}
         self.assertEqual(states, {
+            "pzhutools/grades": "enabled",
             "pzhutools/inbox": "enabled",
             "pzhutools/links": "enabled",
             "pzhutools/news": "enabled",
             "pzhutools/tasks": "enabled",
             "pzhutools/timetable": "enabled",
         })
+
+    def test_grades_page_filters_and_stats(self):
+        tool_id = "pzhutools/grades"
+        page = self.toolbox.runtime.invoke_page(tool_id, "index")
+        stats = {b["label"]: b["value"] for b in page["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats["课程数"], "2")
+        self.assertEqual(stats["总学分"], "4.5")
+        self.assertEqual(stats["加权平均分"], "84.00")
+        self.assertEqual(stats["加权绩点"], "3.20")
+        form = next(b for b in page["blocks"] if b["type"] == "form")
+        self.assertEqual(form["fields"][0]["options"], ["全部", "2025-2026-2", "2025-2026-1"])
+        self.assertEqual(
+            self.toolbox.runtime.invoke_action(tool_id, form["action"], {"semester": "2025-2026-1"}),
+            {"reload": True},
+        )
+        filtered = self.toolbox.runtime.invoke_page(tool_id, "index")
+        stats = {b["label"]: b["value"] for b in filtered["blocks"] if b["type"] == "stat"}
+        self.assertEqual(stats["课程数"], "1")
+        table = next(b for b in filtered["blocks"] if b["type"] == "table")
+        self.assertEqual(table["rows"][0][0], "数据结构")
+        self.assertEqual(table["rows"][0][1], "84")
+        form = next(b for b in filtered["blocks"] if b["type"] == "form")
+        self.toolbox.runtime.invoke_action(tool_id, form["action"], {"semester": "全部"})
 
     def test_timetable_page(self):
         page = self.toolbox.runtime.invoke_page("pzhutools/timetable", "index")
@@ -320,7 +372,7 @@ class BuiltinToolsTest(unittest.TestCase):
 
 
 class ImportAuditTest(unittest.TestCase):
-    """五个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
+    """六个内置工具与 hello 只允许标准库导入，不碰宿主私有模块。"""
 
     def test_no_forbidden_imports(self):
         sources = [path for path in (APP / "BuiltinTools").rglob("*.py")]

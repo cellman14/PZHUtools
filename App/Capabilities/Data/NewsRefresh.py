@@ -82,6 +82,60 @@ class NewsRefresh:
             raise UpstreamError("公告刷新失败：所有频道都读不到")
         return {"added": added, "channels": channels}
 
+    def refresh_item(self, news_id: str) -> dict:
+        """按需补抓单条公告详情并写库，返回 ``{id, status, content_length, pdf_url}``。
+
+        条目不存在或频道未知抛 ``ValueError``；上游抓取失败抛 ``UpstreamError``。
+        """
+        identifier = str(news_id or "").strip()
+        if ":" not in identifier:
+            raise ValueError("公告 ID 不合法")
+        channel, native_id = identifier.split(":", 1)
+        known = {str(spec["key"]) for spec in self._channels}
+        if channel not in known or not native_id:
+            raise ValueError("公告不存在")
+        if channel in _DORM_KEYS:
+            return {"id": identifier, "status": "skipped", "reason": "学生社区频道只提供摘要"}
+        stored = self._store.news_row(identifier)
+        if stored is None:
+            raise ValueError("公告不存在")
+        row = {
+            "native_id": native_id,
+            "title": str(stored.get("title") or ""),
+            "url": str(stored.get("url") or ""),
+            "published_at": str(stored.get("published_at") or ""),
+            "department": str(stored.get("department") or ""),
+            "summary": str(stored.get("summary") or ""),
+        }
+        try:
+            detail = fetch_detail(self._client, channel, row)
+        except (PzhuFetchError, PzhuParseError, ValueError) as exc:
+            _log.warning(
+                "news_detail_refresh_failed", channel=channel,
+                native_id=native_id, error=str(exc),
+            )
+            raise UpstreamError("公告详情暂不可用") from exc
+        record = {
+            "channel": channel,
+            "native_id": native_id,
+            "title": str(detail.get("title") or row["title"]),
+            "published_at": str(detail.get("published_at") or row["published_at"]),
+            "department": row["department"],
+            "summary": row["summary"],
+            "status": str(detail.get("status") or "ok"),
+            "content_text": str(detail.get("content_text") or ""),
+            "attachments": detail.get("attachments") or [],
+            "images": detail.get("images") or [],
+            "pdf_url": str(detail.get("pdf_url") or ""),
+        }
+        self._store.upsert_news([record], fetched_at=now_iso())
+        return {
+            "id": identifier,
+            "status": record["status"],
+            "content_length": len(record["content_text"]),
+            "pdf_url": record["pdf_url"],
+        }
+
     def _crawl(self, key: str, stamp: str) -> dict:
         is_dorm = key in _DORM_KEYS
         if is_dorm:

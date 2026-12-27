@@ -18,6 +18,7 @@ if str(APP) not in sys.path:
 from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     parse_exam_schedule,
     parse_experimental_schedule,
+    parse_grades,
     parse_theory_schedule,
 )
 from Adapters.pzhunews.Src.Boot.PzhuNewsBoot import (  # noqa: E402
@@ -115,6 +116,40 @@ class JwciParserFixtureTest(unittest.TestCase):
         </tbody></table>
         """
         self.assertEqual(parse_exam_schedule(html), [])
+
+    def test_grades_keep_fields_and_skip_bad_rows(self):
+        grades = parse_grades(fixture("jwci/grades.html"))
+
+        self.assertEqual([row.course for row in grades], ["程序设计基础", "综合实训"])
+        first = grades[0]
+        self.assertEqual(first.identifier, "1")
+        self.assertEqual(first.semester, "2025-2026-1")
+        self.assertEqual(first.course_code, "201901057")
+        self.assertEqual(first.score, "84")
+        self.assertEqual((first.credits, first.hours, first.gpa), (3.5, 56.0, 2.2))
+        self.assertEqual((first.assessment, first.exam_type), ("考试", "正常考试"))
+        self.assertEqual((first.attribute, first.category), ("必修", "学科基础"))
+        self.assertEqual(grades[1].score, "良")
+        self.assertEqual(grades[1].gpa, 0.0)
+
+    def test_grades_empty_table(self):
+        html = '<table id="dataList"><tr><td colspan="14">未查询到数据</td></tr></table>'
+        self.assertEqual(parse_grades(html), [])
+
+    def test_grades_map_headers_by_name(self):
+        html = """
+        <table id="dataList"><tr>
+          <th>课程性质</th><th>课程名称</th><th>开课学期</th><th>成绩</th><th>学分</th>
+        </tr><tr>
+          <td>通识必修</td><td>合成课程</td><td>2026-2027-1</td><td>91</td><td>2</td>
+        </tr></table>
+        """
+        grades = parse_grades(html)
+        self.assertEqual(len(grades), 1)
+        self.assertEqual(grades[0].course, "合成课程")
+        self.assertEqual(grades[0].semester, "2026-2027-1")
+        self.assertEqual(grades[0].category, "通识必修")
+        self.assertEqual(grades[0].credits, 2.0)
 
 
 class BoardParserFixtureTest(unittest.TestCase):

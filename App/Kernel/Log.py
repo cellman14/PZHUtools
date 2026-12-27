@@ -119,6 +119,9 @@ def configure(*, level: str = "info", fmt: str = "kv", stream=None) -> None:
     handler.setFormatter(_StructuredFormatter(fmt))
     root.addHandler(handler)
     root.propagate = False
+    # Werkzeug 的默认访问日志会把完整 URL（含 qr/poll?token=…）直接打到 stderr；
+    # 宿主自己已有结构化 http_request 日志，这里压掉默认日志避免凭据外泄。
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
     _CONFIGURED = True
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,15 +25,18 @@ class _Source:
         self._ready = ready
         self._effect = effect
         self._result = result
+        self.calls = 0
 
     def ready(self) -> bool:
         return self._ready
 
     def check(self) -> None:
+        self.calls += 1
         if self._effect is not None:
             raise self._effect
 
     def verify_token(self) -> bool:
+        self.calls += 1
         if self._effect is not None:
             raise self._effect
         return bool(self._result)
@@ -101,6 +105,30 @@ class AuthProbeTest(unittest.TestCase):
         results = probe.run()
         self.assertEqual(results["wecom"]["state"], "missing")
         self.assertIsNone(self.manager.expiry_info("wecom"))
+
+    def test_kick_wakes_probe_loop_immediately(self):
+        wecom = _Source(result=True)
+        probe = AuthProbe(
+            SimpleNamespace(xuexitong=_Source(), academic=_Source(), wecom=wecom),
+            accounts=self.manager,
+            interval_sec=3600,
+            start_delay_sec=0,
+        )
+        probe.start()
+        self.addCleanup(probe.stop, wait=True)
+        deadline = time.monotonic() + 2
+        while probe.status()["last_run"] is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(probe.status()["sources"]["wecom"]["state"], "ok")
+        self.assertEqual(wecom.calls, 1)
+
+        wecom._result = False
+        probe.kick()
+        deadline = time.monotonic() + 2
+        while probe.status()["sources"]["wecom"]["state"] != "expired" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(probe.status()["sources"]["wecom"]["state"], "expired")
+        self.assertGreaterEqual(wecom.calls, 2)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """``data_snapshot`` 表的只读入口。
 
 一行一个数据集（``todos:open`` / ``todos:all`` / ``messages`` / ``courses`` /
-``exams:<学期>`` / ``news``），``payload`` 是完整 JSON，``fetched_at`` 是最后
+``exams:<学期>`` / ``grades`` / ``news``），``payload`` 是完整 JSON，``fetched_at`` 是最后
 一次成功刷新时间。写入方是 ``RefreshStore``，读取方是 ``Data`` 与
 ``RefreshWorker``（判断快照是否新鲜）。
 

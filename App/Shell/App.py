@@ -73,10 +73,35 @@ def create_app(
     if tools is not None:
         app.extensions[TOOLS_KEY] = tools
 
+    _wire_login_notifications(accounts, auth_probe, refresh_worker)
     _install_guards(app, app.extensions[DEVICES_KEY])
     register_routes(app)
     app.register_blueprint(build_web_blueprint())
     return app
+
+
+def _wire_login_notifications(
+    accounts: object, auth_probe: object | None, refresh_worker: object | None
+) -> None:
+    """登录或刷新成功后立即唤醒在线巡检，并重排受影响的数据集。
+
+    只依赖对象上的公开方法，未装配对应后台任务时安全跳过。
+    """
+    add_listener = getattr(accounts, "add_login_listener", None)
+    if add_listener is None:
+        return
+    probe_kick = getattr(auth_probe, "kick", None)
+    refresh_updated = getattr(refresh_worker, "on_credentials_updated", None)
+    if probe_kick is None and refresh_updated is None:
+        return
+
+    def _on_login(source: str, _result: dict) -> None:
+        if probe_kick is not None:
+            probe_kick()
+        if refresh_updated is not None:
+            refresh_updated(source)
+
+    add_listener(_on_login)
 
 
 def get_capabilities(app: Flask) -> Capabilities | None:

@@ -23,6 +23,7 @@
     tasks: { icon: 'task', c: 2 },
     inbox: { icon: 'inbox', c: 3 },
     news: { icon: 'news', c: 4 },
+    grades: { icon: 'score', c: 1 },
     countdown: { icon: 'clock', c: 1 },
   };
   const GROUPS: Array<{ key: 'all' | 'builtin' | 'community'; label: string }> = [

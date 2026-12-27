@@ -1,0 +1,11 @@
+[tool]
+id = "pzhutools/grades"
+name = "成绩查询"
+version = "1.0.0"
+api = 1
+summary = "查询教务系统课程成绩、学分与加权绩点"
+author = "PZHUtools"
+
+[requires]
+data = ["grade"]
+ui = ["page"]

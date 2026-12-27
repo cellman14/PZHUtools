@@ -105,6 +105,20 @@ class RefreshStore:
             conn.close()
         return {str(row[0]) for row in rows}
 
+    def news_row(self, news_id: str) -> dict | None:
+        """按主键读取单条公告，供按需补抓详情；不存在返回 ``None``。"""
+        conn = Sqlite.connect(self._path)
+        conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute(
+                "SELECT * FROM news WHERE id = ?", (str(news_id),)
+            ).fetchone()
+            return dict(row) if row is not None else None
+        except sqlite3.Error:
+            return None
+        finally:
+            conn.close()
+
     def news_pending_details(self, channel: str) -> set[str]:
         """某频道需要补抓详情的 ``native_id``。
 
