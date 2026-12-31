@@ -16,6 +16,7 @@
   export let onPack: (id: string) => void = () => {};
   export let onNotify: (text: string) => void = () => {};
   export let onRefresh: () => Promise<void> = async () => {};
+  export let onNotifications: (enabled: boolean) => void = () => {};
 
   const STATE_LABELS: Record<AccountStatus, string> = {
     logged_in: '已登录', expired: '登录已失效', missing: '未登录',
@@ -92,13 +93,15 @@
     if (devicesRes.status === 'fulfilled') devices = devicesRes.value;
   }
 
-  async function saveSettings(patch: Partial<Settings>, label: string): Promise<void> {
+  async function saveSettings(patch: Partial<Settings>, label: string): Promise<boolean> {
     try {
       await api.saveSettings(patch);
       onNotify(`${label}已保存`);
+      return true;
     } catch (err) {
       onNotify(`保存失败：${messageOf(err)}`);
       try { settings = await api.settings(); } catch (e) { /* 保留现状 */ }
+      return false;
     }
   }
 
@@ -122,8 +125,15 @@
 
   function toggleNotifications(): void {
     if (!settings) return;
-    settings = { ...settings, notifications: !settings.notifications };
-    void saveSettings({ notifications: settings.notifications }, '通知设置');
+    const next = !settings.notifications;
+    settings = { ...settings, notifications: next };
+    onNotifications(next);
+    if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      void Promise.resolve(Notification.requestPermission()).catch(() => {});
+    }
+    void saveSettings({ notifications: next }, '通知设置').then((ok) => {
+      if (!ok) onNotifications(settings?.notifications ?? !next);
+    });
   }
 
   function toggleLan(): void {
@@ -446,12 +456,15 @@
     <section class="card set-card">
       <h2>通知</h2>
       <div class="set-row">
-        <div class="label"><b>通知提醒</b><span>作业截止与新公告提醒的总开关</span></div>
+        <div class="label"><b>通知提醒</b><span>新成绩等工具通知的页面内弹窗与桌面通知总开关</span></div>
         <button
           class="switch" role="switch" aria-checked={settings?.notifications ?? true}
           aria-label="通知提醒" disabled={!settings}
           on:click={toggleNotifications}
         ></button>
+      </div>
+      <div class="set-row">
+        <div class="label"><b>通知中心</b><span>右上角铃铛查看最近通知；打开后会标记为已读</span></div>
       </div>
     </section>
 

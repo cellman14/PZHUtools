@@ -1058,6 +1058,48 @@ embed-spinner {
 .toast button { color: var(--brand-soft); font-size: 12px; font-weight: 600; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
 
+.notif-wrap { position: relative; }
+.notif-scrim { position: fixed; inset: 0; z-index: 19; }
+.notif-dot {
+  position: absolute; top: 2px; right: 1px; min-width: 15px; height: 15px;
+  padding: 0 4px; display: grid; place-items: center; border-radius: 99px;
+  background: var(--red); color: #fff; font-size: 9.5px; font-weight: 700;
+  line-height: 1; font-variant-numeric: tabular-nums;
+}
+.notif-panel {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 30;
+  width: min(360px, calc(100vw - 24px)); max-height: min(480px, 70vh); overflow: auto;
+  border: 1px solid var(--line-2); border-radius: var(--r-lg);
+  background: var(--surface); box-shadow: var(--shadow-3);
+  animation: pop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.notif-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.notif-head .link { font-size: 11.5px; }
+.notif-empty { padding: 26px 14px; text-align: center; color: var(--ink-4); font-size: 12.5px; }
+.notif-list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
+.notif-item {
+  display: flex; gap: 10px; width: 100%; padding: 9px 10px;
+  border-radius: 9px; text-align: left; color: var(--ink);
+}
+.notif-item:hover { background: var(--surface-3); }
+.notif-level {
+  flex: 0 0 auto; width: 8px; height: 8px; margin-top: 5px;
+  border-radius: 50%; background: var(--blue);
+}
+.notif-level.success { background: var(--brand); }
+.notif-level.warning { background: var(--amber); }
+.notif-level.error { background: var(--red); }
+.notif-body { display: grid; gap: 3px; min-width: 0; }
+.notif-body b { font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.notif-text {
+  color: var(--ink-2); font-size: 11.5px; line-height: 1.5;
+  white-space: pre-line; word-break: break-word;
+}
+.notif-meta { color: var(--ink-4); font-size: 10.5px; }
+
 .tabbar { display: none; }
 
 /* ============ 13. 响应式 ============ */

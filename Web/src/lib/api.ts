@@ -70,6 +70,16 @@ export interface AuditEntry {
   created_at: string;
 }
 
+export interface NotificationEntry {
+  id: number;
+  tool_id: string | null;
+  title: string;
+  body: string;
+  level: 'info' | 'success' | 'warning' | 'error';
+  body_length: number;
+  created_at: string;
+}
+
 export interface DeviceInfo {
   id: string;
   name: string;
@@ -445,6 +455,8 @@ export const api = {
   saveSettings: (patch: Partial<Settings>): Promise<{ updated: string[] }> =>
     put<{ updated: string[] }>('/api/settings', patch),
   audit: (limit = 50): Promise<AuditEntry[]> => get<AuditEntry[]>(`/api/audit?limit=${limit}`),
+  notifications: (limit = 20): Promise<NotificationEntry[]> =>
+    get<NotificationEntry[]>(`/api/notifications?limit=${limit}`),
   devices: (): Promise<DeviceInfo[]> =>
     get<{ items: DeviceInfo[] }>('/api/devices').then((body) => body.items),
   startPair: (name = ''): Promise<PairCode> => post<PairCode>('/api/devices/pair/start', { name }),

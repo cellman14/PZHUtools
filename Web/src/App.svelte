@@ -16,13 +16,13 @@
   import SettingsPage from './pages/Settings.svelte';
   import {
     api, messageOf, waitRefreshDone,
-    type Course, type Message, type News, type RefreshResult, type Schedule, type Status, type Todo, type ToolRecord,
+    type Course, type Message, type News, type NotificationEntry, type RefreshResult, type Schedule, type Status, type Todo, type ToolRecord,
   } from './lib/api';
   import {
     demoStatus, demoTodos, demoMessages, demoNews, demoCourses, demoSchedule, demoTools,
   } from './lib/demo';
   import { THEME_PACKS, applyPack, savedPack } from './lib/theme';
-  import { formatClock } from './lib/format';
+  import { formatClock, formatStamp } from './lib/format';
   import { readMap, writeMap } from './lib/store';
   import { EMBED_GROUP_LABELS, embedEntries, entriesInGroup, splitEntries, toolHash, toolIdFromHash } from './lib/tools';
 
@@ -59,6 +59,23 @@
     }
   }
 
+  function savedNotifSeen(): number {
+    try {
+      const value = Number(localStorage.getItem('pz.notifSeen') ?? '0');
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  function storedNotifSeen(): boolean {
+    try {
+      return localStorage.getItem('pz.notifSeen') !== null;
+    } catch (error) {
+      return false;
+    }
+  }
+
   let page = 'today';
   let mode: 'system' | 'light' | 'dark' = savedMode();
   let themeSynced = false;
@@ -77,6 +94,13 @@
   let read: Record<string, boolean> = readMap('pz.read');
   let hiddenTodos: Record<string, boolean> = readMap('pz.hiddenTodos');
   let toasts: Array<{ id: number; text: string; undo?: () => void }> = [];
+  let notifications: NotificationEntry[] = [];
+  let notifSeen = savedNotifSeen();
+  let notifSeenStored = storedNotifSeen();
+  let notifOpen = false;
+  let notifInitialized = false;
+  let lastAnnouncedNotifId = 0;
+  let notificationsEnabled = true;
   let paletteOpen = false;
   let paletteQuery = '';
   let paletteIndex = 0;
@@ -104,6 +128,8 @@
         .filter(([, state]) => state.failures > 0 && state.last_error)
         .map(([name, state]) => `${name}(${state.last_error})`)
     : [];
+  $: unreadNotifications = notifications.filter((item) => item.id > notifSeen);
+  $: unreadNotificationCount = unreadNotifications.length;
   $: dark = mode === 'dark' || (mode === 'system' && systemDark);
   $: applyTheme(mode, pack, dark);
   $: paletteQuery, (paletteIndex = 0);
@@ -163,12 +189,107 @@
     try { localStorage.setItem('pz.sidebar', collapsed ? 'collapsed' : 'expanded'); } catch (error) { /* 隐私模式下忽略 */ }
   }
 
-  function notify(text: string, undo?: () => void): void {
+  function notify(text: string, undo?: () => void, duration = 3200): void {
     const id = ++toastId;
     toasts = [...toasts, { id, text, undo }];
     window.setTimeout(() => {
       toasts = toasts.filter((t) => t.id !== id);
-    }, 3200);
+    }, duration);
+  }
+
+  function toolName(toolId: string | null): string {
+    if (!toolId) return '';
+    return tools.find((tool) => tool.id === toolId)?.name ?? toolId;
+  }
+
+  function announceNotifications(items: NotificationEntry[]): void {
+    if (!notificationsEnabled || items.length === 0) return;
+    const latest = items[0];
+    const text = items.length > 1
+      ? `${latest.title}（另有 ${items.length - 1} 条新通知）`
+      : latest.title;
+    notify(text, undefined, 6500);
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      for (const item of items.slice(0, 3)) {
+        try {
+          const desktop = new Notification(item.title, {
+            body: item.body || undefined,
+            tag: `pz-notif-${item.id}`,
+          });
+          desktop.onclick = () => {
+            window.focus();
+            openNotification(item);
+          };
+        } catch (error) {
+          // 桌面通知失败不影响页面内提醒
+        }
+      }
+    }
+  }
+
+  async function loadNotifications(): Promise<void> {
+    if (demo) {
+      notifications = [];
+      return;
+    }
+    let list: NotificationEntry[];
+    try {
+      list = await api.notifications(20);
+    } catch (err) {
+      return;
+    }
+    notifications = list;
+    const maxId = list.reduce((max, item) => Math.max(max, item.id), 0);
+    if (!notifSeenStored) {
+      // 首次使用通知中心：已有历史通知视为已读，避免清空本地存储后全部弹窗
+      persistNotifSeen(maxId);
+      notifInitialized = true;
+      lastAnnouncedNotifId = maxId;
+      return;
+    }
+    if (maxId < notifSeen) {
+      // 数据库重建或旧通知被清理，重置已读游标
+      persistNotifSeen(maxId);
+    }
+    if (!notifInitialized) {
+      notifInitialized = true;
+      const unseen = list.filter((item) => item.id > notifSeen);
+      lastAnnouncedNotifId = maxId;
+      if (unseen.length > 0) announceNotifications(unseen);
+      return;
+    }
+    const fresh = list.filter((item) => item.id > lastAnnouncedNotifId);
+    if (fresh.length > 0) {
+      lastAnnouncedNotifId = Math.max(lastAnnouncedNotifId, ...fresh.map((item) => item.id));
+      announceNotifications(fresh);
+    }
+  }
+
+  function persistNotifSeen(value: number): void {
+    notifSeen = value;
+    notifSeenStored = true;
+    try {
+      localStorage.setItem('pz.notifSeen', String(value));
+    } catch (error) {
+      // 隐私模式下忽略
+    }
+  }
+
+  function markNotificationsRead(): void {
+    const maxId = notifications.reduce((max, item) => Math.max(max, item.id), 0);
+    if (maxId <= notifSeen) return;
+    persistNotifSeen(maxId);
+  }
+
+  function toggleNotifPanel(): void {
+    notifOpen = !notifOpen;
+    if (notifOpen) markNotificationsRead();
+  }
+
+  function openNotification(item: NotificationEntry): void {
+    markNotificationsRead();
+    notifOpen = false;
+    if (item.tool_id === 'pzhutools/grades') go('grades');
   }
 
   function markRead(id: string): void {
@@ -250,6 +371,7 @@
     if (event.key === 'Escape') {
       paletteOpen = false;
       drawerOpen = false;
+      notifOpen = false;
     }
   }
 
@@ -301,6 +423,7 @@
     news = newsList;
     tools = toolList;
     if (synced) lastSync = new Date();
+    notificationsEnabled = settings?.notifications ?? true;
     if (!themeSynced && settings
       && (settings.theme === 'system' || settings.theme === 'light' || settings.theme === 'dark')) {
       themeSynced = true;
@@ -364,10 +487,20 @@
     const hash = location.hash;
     if (hash) go(resolveHash(hash));
     else go('today');
-    void load();
-    const statusTimer = window.setInterval(() => { void pollStatus(); }, 30000);
-    const onVisible = () => { if (!document.hidden) void pollStatus(); };
+    void load().then(() => { void loadNotifications(); });
+    const statusTimer = window.setInterval(() => {
+      void pollStatus();
+      void loadNotifications();
+    }, 30000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        void pollStatus();
+        void loadNotifications();
+      }
+    };
+    const onNotificationsRefresh = () => { void loadNotifications(); };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pz-notifications', onNotificationsRefresh);
     const media = matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => (systemDark = media.matches);
     media.addEventListener('change', onChange);
@@ -376,6 +509,7 @@
     return () => {
       window.clearInterval(statusTimer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pz-notifications', onNotificationsRefresh);
       media.removeEventListener('change', onChange);
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('keydown', onKeydown);
@@ -392,6 +526,9 @@
 
 {#if drawerOpen}
   <div class="scrim" on:click={() => (drawerOpen = false)} role="presentation"></div>
+{/if}
+{#if notifOpen}
+  <div class="notif-scrim" on:click={() => (notifOpen = false)} role="presentation"></div>
 {/if}
 
 <div class="app" class:nav-collapsed={collapsed}>
@@ -485,7 +622,40 @@
         <button class="icon-btn" aria-label="切换深色模式" on:click={() => setMode(dark ? 'light' : 'dark')}>
           <Icon name={dark ? 'today' : 'moon'} />
         </button>
-        <button class="icon-btn" aria-label="通知" on:click={() => go('messages')}><Icon name="bell" /></button>
+        <div class="notif-wrap">
+          <button class="icon-btn" aria-label="通知" aria-expanded={notifOpen} on:click={toggleNotifPanel}>
+            <Icon name="bell" />
+            {#if unreadNotificationCount > 0}
+              <span class="notif-dot">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>
+            {/if}
+          </button>
+          {#if notifOpen}
+            <div class="notif-panel" role="dialog" aria-label="通知">
+              <div class="notif-head">
+                <strong>通知</strong>
+                <button class="link" on:click={() => (notifOpen = false)}>关闭</button>
+              </div>
+              {#if notifications.length === 0}
+                <p class="notif-empty">暂无通知</p>
+              {:else}
+                <ul class="notif-list">
+                  {#each notifications as item (item.id)}
+                    <li>
+                      <button class="notif-item" on:click={() => openNotification(item)}>
+                        <span class={`notif-level ${item.level}`}></span>
+                        <span class="notif-body">
+                          <b>{item.title}</b>
+                          {#if item.body}<span class="notif-text">{item.body}</span>{/if}
+                          <span class="notif-meta">{formatStamp(item.created_at)}{item.tool_id ? ` · ${toolName(item.tool_id)}` : ''}</span>
+                        </span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+          {/if}
+        </div>
         <button class="avatar" aria-label="设置" on:click={() => go('settings')}><Icon name="user" small /></button>
       </div>
     </header>
@@ -553,7 +723,7 @@
       {:else if page === 'study'}
         <StudyPage {demo} onNotify={notify} />
       {:else if page === 'settings'}
-        <SettingsPage {mode} {pack} {status} onMode={setMode} onPack={setPack} onNotify={notify} onRefresh={load} />
+        <SettingsPage {mode} {pack} {status} onMode={setMode} onPack={setPack} onNotify={notify} onRefresh={load} onNotifications={(value) => { notificationsEnabled = value; }} />
       {/if}
     </main>
   </div>

@@ -24,7 +24,7 @@ from Capabilities.Errors import (  # noqa: E402
 )
 from Capabilities.Http import Http, scan_sensitive  # noqa: E402
 from Capabilities.Jobs import Jobs  # noqa: E402
-from Capabilities.Notify import NOTIFY_HOURLY_LIMIT, Notify  # noqa: E402
+from Capabilities.Notify import NOTIFY_HOURLY_LIMIT, Notify, list_notifications  # noqa: E402
 from Capabilities.Storage import (  # noqa: E402
     KV_VALUE_LIMIT,
     Storage,
@@ -118,6 +118,40 @@ class NotifyTest(CapabilityTestBase):
         detail = json.loads(row[3])
         self.assertEqual(detail, {"level": "success", "body_length": len("正文含学号 20230001 不应落盘")})
         self.assertNotIn("20230001", row[3])
+
+    def test_list_notifications_returns_body_only_from_process_memory(self):
+        notify = self._notify()
+        notify.send("同步完成", "正文只在内存", level="warning")
+        items = list_notifications(self.db)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["tool_id"], "tester/notify")
+        self.assertEqual(items[0]["title"], "同步完成")
+        self.assertEqual(items[0]["body"], "正文只在内存")
+        self.assertEqual(items[0]["level"], "warning")
+        self.assertEqual(items[0]["body_length"], len("正文只在内存"))
+        self.assertTrue(items[0]["created_at"])
+        # 库不存在时返回空表，也不创建文件
+        missing = self.tmp / "missing.db"
+        self.assertEqual(list_notifications(missing), [])
+        self.assertFalse(missing.exists())
+
+    def test_list_notifications_tolerates_bad_detail(self):
+        conn = Sqlite.connect(self.db)
+        try:
+            with Sqlite.transaction(conn):
+                conn.execute(
+                    "INSERT INTO audit_log (tool_id, action, target, detail, created_at) "
+                    "VALUES (?, 'notify', ?, ?, ?)",
+                    ("tester/notify", "坏详情", '{"level":"loud","body_length":"x"}',
+                     "2026-12-08T10:00:00+08:00"),
+                )
+        finally:
+            conn.close()
+        items = list_notifications(self.db)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["level"], "info")
+        self.assertEqual(items[0]["body_length"], 0)
+        self.assertEqual(items[0]["body"], "")
 
     def test_validation(self):
         notify = self._notify()

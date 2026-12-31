@@ -8,6 +8,7 @@ NEW_ROUTES = {
     ("/api/health", "GET"), ("/api/status", "GET"),
     ("/api/settings", "GET"), ("/api/settings", "PUT"),
     ("/api/audit", "GET"),
+    ("/api/notifications", "GET"),
     ("/api/auth/<provider>/qr/start", "POST"),
     ("/api/auth/<provider>/qr/poll", "GET"),
     ("/api/auth/<provider>/password", "POST"),

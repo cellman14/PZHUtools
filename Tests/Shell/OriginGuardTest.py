@@ -87,7 +87,7 @@ class OriginGuardTest(ShellTestBase):
         ):
             response = self.client.get(path, headers=headers, environ_base=remote)
             self.assertEqual(response.status_code, 200, path)
-        for path in ("/api/status", "/api/settings", "/api/audit", "/api/tools", "/api/devices"):
+        for path in ("/api/status", "/api/settings", "/api/audit", "/api/notifications", "/api/tools", "/api/devices"):
             response = self.client.get(path, headers=headers, environ_base=remote)
             self.assertEqual(response.status_code, 403, path)
             self.assertEqual(self.body(response)["error"]["code"], "forbidden_level")

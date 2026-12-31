@@ -215,8 +215,8 @@ class RefreshWorker:
                 if self._last_error.get(name) == "AuthExpired":
                     self._failures[name] = 0
                     self._last_error.pop(name, None)
-                    self._next_auto[name] = 0.0
-                    self._pending.add(name)
+                self._next_auto[name] = 0.0
+                self._pending.add(name)
 
     @staticmethod
     def _parse_targets(targets: list[str] | None) -> list[str]:

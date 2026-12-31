@@ -429,6 +429,13 @@ class RefreshWorkerTest(unittest.TestCase):
         self.assertEqual(pending, ["exams", "grades"])
         self.assertNotIn("schedule", pending)
 
+    def test_credentials_updated_queues_targets_without_previous_error(self):
+        worker = self._worker()
+        worker.on_credentials_updated("academic")
+        self.assertEqual(sorted(worker.status()["pending"]), ["exams", "grades"])
+        worker.on_credentials_updated("xuexitong")
+        self.assertIn("courses", worker.status()["pending"])
+
     # ── 消息、课程、公告 ──────────────────────────────────────────
     def test_messages_run_requests_two_hundred_rows(self):
         xuexitong = FakeXuexitong()

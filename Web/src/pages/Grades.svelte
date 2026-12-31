@@ -33,6 +33,14 @@
     busy = true;
     error = '';
     try {
+      if (tool) {
+        try {
+          await api.toolAction(TOOL_ID, 'check-grades');
+          window.dispatchEvent(new Event('pz-notifications'));
+        } catch (err) {
+          // 新成绩检测失败不阻塞页面刷新
+        }
+      }
       const page = await api.toolPage(TOOL_ID, 'index');
       if (id !== request) return;
       schema = page;
