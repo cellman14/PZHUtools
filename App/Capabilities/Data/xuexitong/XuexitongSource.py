@@ -1,9 +1,8 @@
 """学习通门面：TODO 待办、收件箱与课程入口。
 
 只读；登录态来自 vault 的 Cookie 文件，登录动作在 Accounts。
-调用方应先 ``check()`` 再取数（与旧路由“先校验登录再抓取”的顺序一致）；
-取数方法不重复校验会话，网络/HTTP 失败抛 ``UpstreamError``，上游明确
-拒绝凭据抛 ``AuthExpired`` 并回写 Accounts 失效标记。
+取数遇到上游明确拒绝凭据时回写 Accounts 失效标记并抛 ``AuthExpired``；
+网络/HTTP 失败抛 ``UpstreamError``，不误标失效。
 """
 from __future__ import annotations
 
@@ -23,7 +22,6 @@ from Adapters.chaoxing.Src.Boot.ChaoxingBoot import (
     CourseStudy,
     SessionAuthError,
     SessionError,
-    check_session,
     course_module_url,
     fetch_course_study,
     fetch_courses,
@@ -109,10 +107,6 @@ class XuexitongSource(SourceFacade):
             raise_upstream("学习通", exc)
         self._mark_active()
         return result
-
-    def check(self) -> None:
-        """在线校验登录态；过期抛 ``AuthExpired``，网络故障抛 ``UpstreamError``。"""
-        self._call(check_session, self._session())
 
     # ── 待办 ──────────────────────────────────────────────────────
     def pending_works(self, *, include_done: bool = False) -> list[dict]:

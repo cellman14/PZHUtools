@@ -23,7 +23,7 @@ from Capabilities.Data import DataSources
 from Kernel import Paths
 from Kernel.Log import get_logger, push, reset
 from Shell.Http import (
-    AUTH_PROBE_KEY, CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, REFRESH_WORKER_KEY,
+    CAPABILITIES_KEY, DB_PATH_KEY, DEVICES_KEY, REFRESH_WORKER_KEY,
     STUDY_WORKER_KEY, TOOLS_KEY, ApiError, fail_response, response_for_error,
 )
 from Shell.Origin import DeviceRegistry, guard, install_cors, preflight_headers
@@ -47,7 +47,6 @@ def create_app(
     db_path: str | Path | None = None,
     study_worker: object | None = None,
     refresh_worker: object | None = None,
-    auth_probe: object | None = None,
 ) -> Flask:
     """装配宿主应用。
 
@@ -68,12 +67,10 @@ def create_app(
         app.extensions[STUDY_WORKER_KEY] = study_worker
     if refresh_worker is not None:
         app.extensions[REFRESH_WORKER_KEY] = refresh_worker
-    if auth_probe is not None:
-        app.extensions[AUTH_PROBE_KEY] = auth_probe
     if tools is not None:
         app.extensions[TOOLS_KEY] = tools
 
-    _wire_login_notifications(accounts, auth_probe, refresh_worker)
+    _wire_login_notifications(accounts, refresh_worker)
     _install_guards(app, app.extensions[DEVICES_KEY])
     register_routes(app)
     app.register_blueprint(build_web_blueprint())
@@ -81,25 +78,21 @@ def create_app(
 
 
 def _wire_login_notifications(
-    accounts: object, auth_probe: object | None, refresh_worker: object | None
+    accounts: object, refresh_worker: object | None
 ) -> None:
-    """登录或刷新成功后立即唤醒在线巡检，并重排受影响的数据集。
+    """登录或刷新成功后重排受影响的数据集。
 
-    只依赖对象上的公开方法，未装配对应后台任务时安全跳过。
+    只依赖对象上的公开方法，未装配刷新器时安全跳过。
     """
     add_listener = getattr(accounts, "add_login_listener", None)
     if add_listener is None:
         return
-    probe_kick = getattr(auth_probe, "kick", None)
     refresh_updated = getattr(refresh_worker, "on_credentials_updated", None)
-    if probe_kick is None and refresh_updated is None:
+    if refresh_updated is None:
         return
 
     def _on_login(source: str, _result: dict) -> None:
-        if probe_kick is not None:
-            probe_kick()
-        if refresh_updated is not None:
-            refresh_updated(source)
+        refresh_updated(source)
 
     add_listener(_on_login)
 

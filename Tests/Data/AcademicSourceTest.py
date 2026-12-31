@@ -15,7 +15,7 @@ for path in (APP,):
 from Capabilities.Accounts.models.Credential import slot  # noqa: E402
 from Capabilities.Accounts.storage.CookieStore import CookieStore  # noqa: E402
 from Capabilities.Accounts.storage.Vault import Vault  # noqa: E402
-from Kernel.exceptions import AuthExpired, AuthRequired, ConfigError, UpstreamError  # noqa: E402
+from Kernel.exceptions import AuthRequired, ConfigError, UpstreamError  # noqa: E402
 from Capabilities.Data.academic import AcademicSource  # noqa: E402
 from Adapters.jwci.Src.Boot.JwciBoot import (  # noqa: E402
     ExamRow,
@@ -276,20 +276,6 @@ class AcademicSourceTest(unittest.TestCase):
                 source.fetch_exams("2025-2026-1")
         self.assertEqual(accounts.calls, ["academic"])
         self.assertEqual(accounts.expired, ["academic"])
-
-    def test_check_marks_expired_and_recovery_clears_it(self):
-        self._login()
-        accounts = FakeAccounts()
-        source = AcademicSource(self.vault, accounts=accounts)
-        with patch(f"{MODULE}.load_session_from_cookie_json", return_value=object()), \
-                patch(f"{MODULE}.JwciClient") as client:
-            client.return_value.check_session.side_effect = JwciAuthError("expired")
-            with self.assertRaises(AuthExpired):
-                source.check()
-            self.assertEqual(accounts.expired, ["academic"])
-            client.return_value.check_session.side_effect = None
-            source.check()
-        self.assertEqual(accounts.active, ["academic"])
 
     def test_real_client_detects_login_page(self):
         """真实 JwciClient._read 识别登录页标记 → AuthRequired。"""

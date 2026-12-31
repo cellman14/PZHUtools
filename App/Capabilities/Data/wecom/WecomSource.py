@@ -14,7 +14,6 @@ from Adapters.zx.Src.Boot.ZxBoot import (
     fetch_month,
     fetch_teaching_weeks,
     term_overview as zx_term_overview,
-    verify_token as zx_verify_token,
 )
 
 _TOKEN = slot("wecom", "token")
@@ -62,23 +61,6 @@ class WecomSource(SourceFacade):
             raise_expired(self.label, exc)
         except ZxScheduleError as exc:
             raise_upstream(self.label, exc)
-
-    def verify_token(self) -> bool:
-        """在线验证 token：可用 True；缺失/被拒 False；网络失败抛 UpstreamError。"""
-        if not self._vault.exists(_TOKEN):
-            return False
-        try:
-            valid = zx_verify_token(self.token_path)
-        except ZxAuthError as exc:
-            self._mark_expired(type(exc).__name__)
-            return False
-        except ZxScheduleError as exc:
-            raise_upstream(self.label, exc)
-        if valid:
-            self._mark_active()
-        else:
-            self._mark_expired("verify_token")
-        return valid
 
     def term_overview(self) -> dict:
         """整学期事件展开（含 semester / week1_monday / rows）。"""

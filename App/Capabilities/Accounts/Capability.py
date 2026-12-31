@@ -34,8 +34,8 @@ _MISSING: AccountStatus = "missing"
 def _credential_usable(payload: dict | None, kind: str) -> bool:
     """凭据文件存在时，内容是否还能用（纯本地判断，不联网）。
 
-    ``expired`` 在本地凭据文件为空，或上游在线校验/请求已明确拒绝当前凭据时
-    返回；失效标记跨进程持久化，由宿主后台巡检与数据源请求回写，成功登录后清除。
+    ``expired`` 在本地凭据文件为空，或上游请求/刷新已明确拒绝当前凭据时
+    返回；失效标记跨进程持久化，由数据源请求与刷新动作回写，成功登录或请求后清除。
     """
     if kind == "cookies":
         cookies = (payload or {}).get("cookies")

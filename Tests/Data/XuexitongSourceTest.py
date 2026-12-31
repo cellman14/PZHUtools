@@ -89,28 +89,36 @@ class XuexitongSourceTest(unittest.TestCase):
 
     def test_missing_cookies_raise_auth(self):
         with self.assertRaises(AuthRequired):
-            self.source.check()
-        with self.assertRaises(AuthRequired):
             self.source.pending_works()
         with self.assertRaises(AuthRequired):
             self.source.messages()
 
-    def test_check_translates_session_error(self):
+    def test_auth_error_marks_expired_and_raises(self):
         self._login()
+        manager = AccountManager(self.vault)
+        self.addCleanup(manager.close)
+        accounts = Accounts(manager, self.vault)
+        source = XuexitongSource(self.vault, accounts=manager)
         with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session", side_effect=SessionAuthError("expired")):
-            with self.assertRaises(AuthRequired) as ctx:
-                self.source.check()
+                patch(f"{MODULE}.fetch_pending_works", side_effect=SessionAuthError("expired")):
+            with self.assertRaises(AuthExpired) as ctx:
+                source.pending_works()
         self.assertIn("登录失效", str(ctx.exception))
+        self.assertEqual(accounts.status("chaoxing"), "expired")
 
-    def test_check_network_error_is_upstream_not_expired(self):
+    def test_network_error_is_upstream_not_expired(self):
         self._login()
+        manager = AccountManager(self.vault)
+        self.addCleanup(manager.close)
+        accounts = Accounts(manager, self.vault)
+        source = XuexitongSource(self.vault, accounts=manager)
         with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session", side_effect=SessionError("Network error")):
+                patch(f"{MODULE}.fetch_pending_works", side_effect=SessionError("Network error")):
             with self.assertRaises(UpstreamError):
-                self.source.check()
+                source.pending_works()
+        self.assertEqual(accounts.status("chaoxing"), "logged_in")
 
-    def test_check_expiry_writeback_and_recovery(self):
+    def test_expiry_writeback_and_recovery(self):
         self._login()
         manager = AccountManager(self.vault)
         self.addCleanup(manager.close)
@@ -118,39 +126,14 @@ class XuexitongSourceTest(unittest.TestCase):
         source = XuexitongSource(self.vault, accounts=manager)
         self.assertEqual(accounts.status("chaoxing"), "logged_in")
         with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session", side_effect=SessionAuthError("result=0")):
+                patch(f"{MODULE}.fetch_pending_works", side_effect=SessionAuthError("result=0")):
             with self.assertRaises(AuthExpired):
-                source.check()
+                source.pending_works()
         self.assertEqual(accounts.status("chaoxing"), "expired")
         with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session"):
-            source.check()
+                patch(f"{MODULE}.fetch_pending_works", return_value=[]):
+            source.pending_works()
         self.assertEqual(accounts.status("chaoxing"), "logged_in")
-
-    def test_check_ok(self):
-        self._login()
-        with patch(f"{MODULE}.load_session_from_cookies_file", return_value=object()), \
-                patch(f"{MODULE}.check_session") as check:
-            self.source.check()
-        check.assert_called_once()
-
-    def test_check_detects_unauthorized_via_real_library(self):
-        """真实 check_session 解析 result != 1 → AuthRequired。"""
-
-        class Response:
-            status_code = 200
-
-            def json(self):
-                return {"result": 0}
-
-        class Session:
-            def get(self, url, timeout=None):
-                return Response()
-
-        self._login()
-        with patch(f"{MODULE}.load_session_from_cookies_file", return_value=Session()):
-            with self.assertRaises(AuthRequired):
-                self.source.check()
 
     def test_pending_works_deadline_from_iso(self):
         self._login()

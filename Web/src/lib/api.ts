@@ -32,17 +32,10 @@ export interface ExpiryInfo {
   reason: string;
 }
 
-export interface AuthProbeState {
-  running: boolean;
-  last_run: string | null;
-  sources: Record<string, { state: string; error: string | null; checked_at: string | null }>;
-}
-
 export interface Status {
   accounts: Record<string, AccountStatus>;
   providers: ProviderInfo[];
   expiry?: Record<string, ExpiryInfo | null>;
-  auth_probe?: AuthProbeState | null;
   tools: number;
   migration: { schema_version: number; legacy_import_at: string | null };
   refresh?: RefreshState | null;

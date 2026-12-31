@@ -34,18 +34,6 @@ class AcademicSource(SourceFacade):
     def __init__(self, vault: Vault, *, accounts=None) -> None:
         super().__init__(vault, accounts=accounts)
 
-    def check(self) -> None:
-        """在线校验教务会话；过期抛 ``AuthExpired``，网络故障抛 ``UpstreamError``。"""
-        try:
-            session = load_session_from_cookie_json(self._vault.slot_path(_COOKIES))
-            JwciClient(session).check_session()
-        except JwciAuthError as exc:
-            self._mark_expired(type(exc).__name__)
-            raise_expired("教务系统", exc)
-        except JwciError as exc:
-            raise_upstream("教务系统", exc)
-        self._mark_active()
-
     def _renew(self) -> bool:
         """请 Accounts 用已保存账密续期；没有账密或续期失败时返回 ``False``。"""
         if self._accounts is None:

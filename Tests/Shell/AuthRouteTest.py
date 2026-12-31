@@ -32,29 +32,14 @@ class RefreshRouteTest(ShellTestBase):
         status = self.body(self.client.get("/api/status"))["data"]
         self.assertEqual(status["accounts"]["zx"], "logged_in")
         self.assertIsNone(status["expiry"]["zx"])
-        self.assertIsNone(status["auth_probe"])
+        self.assertNotIn("auth_probe", status)
 
-    def test_status_exposes_expiry_metadata_and_probe(self):
-        from types import SimpleNamespace
-
-        from Capabilities.Data.AuthProbe import AuthProbe
-
+    def test_status_exposes_expiry_metadata(self):
         self.accounts.mark_expired("wecom", reason="ZxAuthError")
-        probe = AuthProbe(
-            SimpleNamespace(
-                xuexitong=SimpleNamespace(ready=lambda: False),
-                academic=SimpleNamespace(ready=lambda: False),
-                wecom=SimpleNamespace(ready=lambda: True, verify_token=lambda: False),
-            ),
-            accounts=self.accounts,
-        )
-        probe.run()
-        self.app.extensions["pzhutools_auth_probe"] = probe
 
         status = self.body(self.client.get("/api/status"))["data"]
         self.assertEqual(status["accounts"]["zx"], "expired")
-        self.assertEqual(status["expiry"]["zx"]["reason"], "AuthExpired")
-        self.assertEqual(status["auth_probe"]["sources"]["wecom"]["state"], "expired")
+        self.assertEqual(status["expiry"]["zx"]["reason"], "ZxAuthError")
         self.assertNotIn("synthetic-token-value", str(status))
 
     def test_refresh_session_expired_marks_status_expired(self):
@@ -85,11 +70,10 @@ class RefreshRouteTest(ShellTestBase):
         status = self.body(self.client.get("/api/status"))["data"]
         self.assertEqual(status["accounts"]["zx"], "logged_in")
 
-    def test_successful_login_wakes_probe_and_refresh_worker(self):
+    def test_successful_login_notifies_refresh_worker(self):
         from types import SimpleNamespace
 
         calls: list[object] = []
-        probe = SimpleNamespace(kick=lambda: calls.append("probe"))
         worker = SimpleNamespace(
             on_credentials_updated=lambda source: calls.append(("worker", source))
         )
@@ -99,7 +83,6 @@ class RefreshRouteTest(ShellTestBase):
             capabilities=self.capabilities,
             vault=self.vault,
             db_path=self.db,
-            auth_probe=probe,
             refresh_worker=worker,
         )
         client = app.test_client()
@@ -109,7 +92,7 @@ class RefreshRouteTest(ShellTestBase):
             return_value={"ok": True, "token_saved": True, "message": "已刷新"},
         ):
             self.assertEqual(client.post("/api/auth/zx/refresh").status_code, 200)
-        self.assertEqual(calls, ["probe", ("worker", "wecom")])
+        self.assertEqual(calls, [("worker", "wecom")])
 
         calls.clear()
         with patch.object(

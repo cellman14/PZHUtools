@@ -13,7 +13,7 @@ from flask import Blueprint
 from Models import to_dict
 from Capabilities.Accounts.Capability import PROVIDER_SOURCES
 from Shell.Http import (
-    ACCOUNTS_KEY, AUTH_PROBE_KEY, CAPABILITIES_KEY, DB_PATH_KEY,
+    ACCOUNTS_KEY, CAPABILITIES_KEY, DB_PATH_KEY,
     REFRESH_WORKER_KEY, TOOLS_KEY, extension, ok_response, optional_extension,
 )
 
@@ -64,7 +64,6 @@ def build_blueprint() -> Blueprint:
         tools = optional_extension(TOOLS_KEY)
         tools_report = tools.report() if tools is not None else []
         refresh = optional_extension(REFRESH_WORKER_KEY)
-        probe = optional_extension(AUTH_PROBE_KEY)
         manager = extension(ACCOUNTS_KEY)
         expiry = {
             info["id"]: manager.expiry_info(PROVIDER_SOURCES[info["id"]])
@@ -75,7 +74,6 @@ def build_blueprint() -> Blueprint:
             "accounts": states,
             "providers": providers,
             "expiry": expiry,
-            "auth_probe": probe.status() if probe is not None else None,
             "tools": len(tools_report),
             "migration": _migration_state(db_path),
             "refresh": refresh.status() if refresh is not None else None,

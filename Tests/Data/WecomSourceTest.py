@@ -46,7 +46,6 @@ class WecomSourceTest(unittest.TestCase):
     def test_missing_token_raises_auth(self):
         with self.assertRaises(AuthRequired):
             self.source.term_overview()
-        self.assertFalse(self.source.verify_token())
 
     def test_delegates_with_token_path(self):
         self._save_token()
@@ -81,8 +80,8 @@ class WecomSourceTest(unittest.TestCase):
             with self.assertRaises(AuthExpired):
                 source.term_overview()
         self.assertEqual(accounts.status("zx"), "expired")
-        with patch(f"{MODULE}.zx_verify_token", return_value=True):
-            self.assertTrue(source.verify_token())
+        with patch(f"{MODULE}.zx_term_overview", return_value={"semester": "x"}):
+            source.term_overview()
         self.assertEqual(accounts.status("zx"), "logged_in")
 
     def test_schedule_error_does_not_mark_account_expired(self):
@@ -101,18 +100,6 @@ class WecomSourceTest(unittest.TestCase):
         with patch(f"{MODULE}.fetch_teaching_weeks", side_effect=ZxScheduleError("HTTP 500")):
             with self.assertRaises(UpstreamError):
                 self.source.teaching_weeks(2026)
-
-    def test_verify_token_outcomes(self):
-        self._save_token()
-        token_path = self.source.token_path
-        with patch(f"{MODULE}.zx_verify_token", return_value=True) as verify:
-            self.assertTrue(self.source.verify_token())
-        verify.assert_called_once_with(token_path)
-        with patch(f"{MODULE}.zx_verify_token", side_effect=ZxAuthError("401")):
-            self.assertFalse(self.source.verify_token())
-        with patch(f"{MODULE}.zx_verify_token", side_effect=ZxScheduleError("offline")):
-            with self.assertRaises(UpstreamError):
-                self.source.verify_token()
 
     def test_corrupt_token_file_still_reported_ready(self):
         """ready 只查文件存在；token 内容问题由调用或验证时报出。"""
